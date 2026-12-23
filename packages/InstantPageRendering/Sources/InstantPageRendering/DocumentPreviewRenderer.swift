@@ -1,6 +1,7 @@
 import Colors
 import DocumentXPC
 import Foundation
+import LoomAppKit
 import LoomCore; import LoomUI
 import PlatformServices
 
@@ -12,8 +13,8 @@ public enum DocumentPreviewRenderer {
         case let .rich(value):
             guard value.isSanitized, let rich = value.spans else { return nil }
             spans = rich.map { part in
-                var span = Label.Span(part.text, font: part.run?.font, color: part.run?.foreground.map(color))
-                span.background = part.run?.background.map(color)
+                var span = Label.Span(part.text, font: part.run?.font, color: part.run?.foreground.flatMap(color))
+                span.background = part.run?.background.flatMap(color)
                 span.underlineStyle = part.run?.underline
                 span.strikeStyle = part.run?.strikethrough
                 span.alignment = part.run?.alignment.flatMap { .init(rawValue: $0) }
@@ -57,7 +58,7 @@ public enum DocumentPreviewRenderer {
     public static func raster(_ content: DocumentFilePreview.Text, size: CGSize) -> LoomPixelImage? {
         guard let text = label(content), size.width >= 1, size.height >= 1, size.width <= DocumentFilePreview.maximumImageSide, size.height <= DocumentFilePreview.maximumImageSide else { return nil }
         let bounds = CGRect(x: 0, y: 0, width: size.width.rounded(.down), height: size.height.rounded(.down))
-        return LoomRaster.image(in: bounds, scale: 1, flipped: false) { context in
+        return LoomRaster.image(in: bounds, scale: 1, flipped: false, space: .device) { context in
             context.setFillColor(PlatformColor.white.cgColor)
             context.fill(bounds)
             text.draw(in: CGRect(x: 16, y: 16, width: max(1, size.width - 32), height: max(1, size.height - 32)), context: context, truncates: true)
@@ -65,8 +66,9 @@ public enum DocumentPreviewRenderer {
     }
 }
 
-private func color(_ value: [Double]) -> LoomColor {
-    PlatformColor(red: value[0], green: value[1], blue: value[2], alpha: value[3]).cgColor
+private func color(_ value: [Double]) -> LoomColor? {
+    guard value.count == 4 else { return nil }
+    return LoomColor(colorSpace: .device, components: value.map { CGFloat($0) })
 }
 
 extension DocumentTextRun {

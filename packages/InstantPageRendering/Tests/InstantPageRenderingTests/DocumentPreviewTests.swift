@@ -8,8 +8,8 @@ import XCTest
 final class DocumentPreviewTests: XCTestCase {
     func testRichRunsMatchPasteboardTypographyWithGaps() throws {
         let value = DocumentAttributedText(text: "😀 bold link", runs: [
-            .init(location: 3, length: 4, fontSize: 18, bold: true, italic: true, underline: 9, foreground: [1, 0, 0, 1], alignment: NSTextAlignment.center.rawValue),
-            .init(location: 8, length: 4, strikethrough: 2, background: [0, 1, 0, 1], link: "https://example.org")
+            .init(location: 3, length: 4, fontSize: 18, bold: true, italic: true, underline: 9, foreground: [0.1, 0.2, 0.3, 1], alignment: NSTextAlignment.center.rawValue),
+            .init(location: 8, length: 4, strikethrough: 2, background: [0.7, 0.6, 0.5, 0.4], link: "https://example.org")
         ])
         let label = try XCTUnwrap(DocumentPreviewRenderer.label(.rich(value)))
         let expected = NSMutableAttributedString(string: value.text)
@@ -18,8 +18,8 @@ final class DocumentPreviewTests: XCTestCase {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         expected.setAttributes([.font: manager.convert(bold, toHaveTrait: .italicFontMask), .underlineStyle: 9,
-                                .foregroundColor: PlatformColor(red: 1, green: 0, blue: 0, alpha: 1).nsColor, .paragraphStyle: paragraph], range: NSRange(3..<7))
-        expected.setAttributes([.strikethroughStyle: 2, .backgroundColor: PlatformColor(red: 0, green: 1, blue: 0, alpha: 1).nsColor,
+                                .foregroundColor: NSColor(deviceRed: 0.1, green: 0.2, blue: 0.3, alpha: 1), .paragraphStyle: paragraph], range: NSRange(3..<7))
+        expected.setAttributes([.strikethroughStyle: 2, .backgroundColor: NSColor(deviceRed: 0.7, green: 0.6, blue: 0.5, alpha: 0.4),
                                 .link: "https://example.org"], range: NSRange(8..<12))
         XCTAssertEqual(label.bridged, expected)
         try compareRaster(.rich(value), expected)
@@ -45,6 +45,7 @@ final class DocumentPreviewTests: XCTestCase {
     private func compareRaster(_ content: DocumentFilePreview.Text, _ reference: NSAttributedString) throws {
         let size = CGSize(width: 144, height: 96)
         let actual = try XCTUnwrap(DocumentPreviewRenderer.raster(content, size: size))
+        XCTAssertEqual(try XCTUnwrap(actual.colorSpace), CGColorSpaceCreateDeviceRGB())
         let context = try XCTUnwrap(CGContext(data: nil, width: 144, height: 96, bitsPerComponent: 8, bytesPerRow: 0,
                                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
         context.setFillColor(PlatformColor.white.cgColor)
