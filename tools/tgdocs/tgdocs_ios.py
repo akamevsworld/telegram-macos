@@ -14,7 +14,7 @@ PLACEHOLDER = re.compile(r"%(?:\d+\$)?(?:@|l?l?d|l?u|\.?\d*f|s)|\{[a-z_]+\}")
 IDENTIFIER = re.compile(r"^[A-Z][A-Za-z0-9_]*$")
 LINE_WIDTH = 190
 CACHE_NAME = "ios.marshal"
-IOS_CACHE_VERSION = 3
+IOS_CACHE_VERSION = 4
 
 WEAK = {"chat", "message", "peer", "telegram", "list", "controller", "screen"}
 GENERIC = set("""node item itemnode component components screen controller view content contentnode bubble impl sources ui container
@@ -151,8 +151,10 @@ def load(root, cache):
     ios, source = locate(root)
     if ios is None:
         return None
-    head = git(ios, "rev-parse", "HEAD").strip()
-    stamp = mtime(os.path.join(ios, IOS_STRINGS))
+    index_path, _, head = git(ios, "rev-parse", "--git-path", "index", "HEAD").partition("\n")
+    head = head.strip()
+    index_stamp = mtime(os.path.join(ios, index_path.rstrip("\r"))) if index_path else 0
+    stamp = (mtime(os.path.join(ios, IOS_STRINGS)), index_stamp)
     cached = load_cache(CACHE_NAME) if cache else None
     if cached is not None and cached.get("ios") == ios and cached.get("head") == head and cached.get("stamp") == stamp and cached.get("ios_version") == IOS_CACHE_VERSION:
         cached["source"] = source
