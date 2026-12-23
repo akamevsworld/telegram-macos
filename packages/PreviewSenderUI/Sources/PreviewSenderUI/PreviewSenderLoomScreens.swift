@@ -8,6 +8,7 @@ import Postbox
 import TelegramMedia
 import SwiftSignalKit
 import LoomAppKit
+import LoomCore
 import LoomUI
 import TelegramContext
 import TelegramCore
@@ -19,13 +20,13 @@ public struct PreviewSenderPaintRequest {
     public let context: any AccountContextProtocol
     public let url: URL
     public let existingData: OpaqueEditedImageData?
-    public let image: CGImage
+    public let image: LoomPixelImage
     public let analyticsContext: AnalyticsContext
     public let onCancelled: () -> Void
     public let beginExport: () -> Bool
     public let setDisposable: (Disposable?) -> Void
     public let startRendering: (@escaping () -> Void) -> Void
-    public let updatePreview: (CGImage?) -> Void
+    public let updatePreview: (LoomPixelImage?) -> Void
     public let finishRendering: (Bool) -> Void
     public let applyResult: (URL, OpaqueEditedImageData?) -> Bool
     public let retryEditing: () -> Bool
@@ -34,13 +35,13 @@ public struct PreviewSenderPaintRequest {
         context: any AccountContextProtocol,
         url: URL,
         existingData: OpaqueEditedImageData?,
-        image: CGImage,
+        image: LoomPixelImage,
         analyticsContext: AnalyticsContext,
         onCancelled: @escaping () -> Void,
         beginExport: @escaping () -> Bool,
         setDisposable: @escaping (Disposable?) -> Void,
         startRendering: @escaping (@escaping () -> Void) -> Void,
-        updatePreview: @escaping (CGImage?) -> Void,
+        updatePreview: @escaping (LoomPixelImage?) -> Void,
         finishRendering: @escaping (Bool) -> Void,
         applyResult: @escaping (URL, OpaqueEditedImageData?) -> Bool,
         retryEditing: @escaping () -> Bool

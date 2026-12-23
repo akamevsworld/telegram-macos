@@ -68,7 +68,7 @@ private struct PreviewSenderMediaState: Equatable {
     let request: PreviewSenderUrlAndState
     let medias: [Media]
     let editedData: [URL: OpaqueEditedImageData]
-    let renderingPreviews: [URL: CGImage]
+    let renderingPreviews: [URL: LoomPixelImage]
 
     var urls: [URL] { request.urls }
     var currentState: PreviewSenderSendingState { request.state }
@@ -77,8 +77,10 @@ private struct PreviewSenderMediaState: Equatable {
         PreviewSenderMediaState(request: request, medias: medias, editedData: f(editedData), renderingPreviews: renderingPreviews)
     }
 
-    func withUpdatedRenderingPreviews(_ f: ([URL: CGImage]) -> [URL: CGImage]) -> PreviewSenderMediaState {
-        PreviewSenderMediaState(request: request, medias: medias, editedData: editedData, renderingPreviews: f(renderingPreviews))
+    func withRenderingPreview(_ image: LoomPixelImage?, for url: URL) -> PreviewSenderMediaState {
+        var previews = renderingPreviews
+        previews[url] = image
+        return PreviewSenderMediaState(request: request, medias: medias, editedData: editedData, renderingPreviews: previews)
     }
 
     func apply(transition: EntryChanges<Media>, request: PreviewSenderUrlAndState) -> PreviewSenderMediaState {
@@ -104,7 +106,9 @@ private struct PreviewSenderMediaState: Equatable {
                 return false
             }
         }
-        return lhs.request == rhs.request && lhs.editedData == rhs.editedData && lhs.renderingPreviews == rhs.renderingPreviews
+        return lhs.request == rhs.request && lhs.editedData == rhs.editedData
+            && lhs.renderingPreviews.count == rhs.renderingPreviews.count
+            && lhs.renderingPreviews.allSatisfy { rhs.renderingPreviews[$0.key] === $0.value }
     }
 }
 
@@ -716,7 +720,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         return nil
     }
 
-    func image(_ name: String) -> CGImage? {
+    func image(_ name: String) -> LoomPixelImage? {
         for case let item as MediaPreviewRowItem in rowItemsByKey.values where item.previewName == name {
             return item.renderingPreview
         }
@@ -1623,7 +1627,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         let chatAction = chatSession.captureDeferredSendAction()
         let existingData = editedData[url]
         let originalUrl = existingData.flatMap { PreviewSenderImageEditorHooks.shared.originalUrl($0) } ?? url
-        let decoded: Signal<CGImage?, NoError> = Signal { subscriber in
+        let decoded: Signal<LoomPixelImage?, NoError> = Signal { subscriber in
             subscriber.putNext(isolatedEditorImage(contentsOf: originalUrl))
             subscriber.putCompletion()
             return EmptyDisposable
@@ -1672,17 +1676,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
                         })
                     },
                     updatePreview: { preview in
-                        updateState {
-                            $0.withUpdatedRenderingPreviews { previews in
-                                var previews = previews
-                                if let preview {
-                                    previews[url] = preview
-                                } else {
-                                    previews.removeValue(forKey: url)
-                                }
-                                return previews
-                            }
-                        }
+                        updateState { $0.withRenderingPreview(preview, for: url) }
                     },
                     finishRendering: { [weak self] applied in
                         self?.finishRenderingEdit(applied: applied)
