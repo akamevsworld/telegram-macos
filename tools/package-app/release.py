@@ -2,6 +2,7 @@ import argparse
 import email.utils
 import os
 import plistlib
+import posixpath
 import shutil
 import stat
 import struct
@@ -18,6 +19,7 @@ SIGNER = Path(__file__).resolve().parents[2] / "buildbox/ed25519-sign.swift"
 PROGRAMS = {"Telegram.exe": "windows", "Telegram.bin": "linux"}
 PE_MACHINES = {0x8664: "x64", 0xAA64: "arm64"}
 ELF_MACHINES = {62: "x64", 183: "arm64"}
+UNKNOWN_HARDLINK = object()
 FEED = """<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
 <channel>
@@ -53,9 +55,19 @@ def tar_path(parts):
     return tuple(part for part in parts if part not in ("", "."))
 
 
+def hardlink_path(name, root):
+    normalized = posixpath.normpath(name).lstrip("/")
+    while normalized.startswith("../"):
+        normalized = normalized[3:]
+    parts = normalized.split("/") if normalized else []
+    return tuple(parts) if parts and parts[0] == root else None
+
+
 def linux_entrypoint_problem(archive, entries, root):
     for name in ("Telegram", "Telegram.bin"):
         member = entries.get((root, name))
+        if member is UNKNOWN_HARDLINK:
+            return f"does not contain a regular Linux entry point {name}"
         if member is None:
             return f"does not contain a regular Linux entry point {name}"
         if not member.mode & stat.S_IXUSR:
@@ -100,6 +112,7 @@ def beginnings(path, wanted):
                         found[parts[1]] = file.read(1 << 16)
         return found, problem
     entries = {}
+    hardlink_paths = set()
     with tarfile.open(path) as archive:
         for member in archive:
             parts = parts_in_root(member.name, member.issym(), member.isdir())
@@ -108,8 +121,9 @@ def beginnings(path, wanted):
                 if member.isfile():
                     entries[canonical] = member
                 elif member.islnk():
-                    target = None if member.linkname.startswith("/") else tar_path(member.linkname.split("/"))
-                    entries[canonical] = entries.get(target)
+                    target = hardlink_path(member.linkname, next(iter(roots)))
+                    hardlink_paths.add(canonical)
+                    entries[canonical] = entries.get(target, UNKNOWN_HARDLINK)
                 else:
                     entries[canonical] = None
             if len(parts) == 2 and parts[1] in wanted and member.isfile():
@@ -117,6 +131,8 @@ def beginnings(path, wanted):
         system = package_system(found)
         if problem is None and system and system.startswith("linux-"):
             problem = linux_entrypoint_problem(archive, entries, next(iter(roots)))
+        if problem is None and any(entries[path] is UNKNOWN_HARDLINK or entries[path] is None for path in hardlink_paths):
+            problem = "contains an unresolved hardlink"
     return found, problem
 
 

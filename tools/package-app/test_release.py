@@ -451,6 +451,42 @@ class ReleaseTests(unittest.TestCase):
                 self.run_script(package)
             signer.assert_not_called()
 
+    def test_unresolved_tar_hardlink_is_refused_before_signing(self):
+        for target in ("Telegram/missing", "../outside", "/outside", "Telegram/../../outside"):
+            with self.subTest(target=target):
+                package = self.linux_entrypoint_archive([
+                    ("Telegram", b"#!/bin/sh\n", 0o755),
+                    ("Telegram.bin", linux_program(62), 0o755),
+                    ("Resource", b"file data", 0o644),
+                    ("Broken", (target,), 0o644),
+                ])
+                with patch.object(release, "signer") as signer, self.assertRaisesRegex(SystemExit, "unresolved hardlink"):
+                    self.run_script(package)
+                signer.assert_not_called()
+
+    def test_normalized_tar_hardlink_targets_are_accepted(self):
+        for target in ("../Telegram/Resource", "/Telegram/Resource", "Telegram/../Telegram/Resource"):
+            with self.subTest(target=target):
+                package = self.linux_entrypoint_archive([
+                    ("Telegram", b"#!/bin/sh\n", 0o755),
+                    ("Telegram.bin", linux_program(62), 0o755),
+                    ("Resource", b"file data", 0o644),
+                    ("Link", (target,), 0o644),
+                ])
+                with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                    self.run_script(package)
+                self.assertEqual(signer.call_args.args[0], "sign-feed")
+
+    def test_tar_hardlink_to_later_member_is_refused(self):
+        package = self.linux_entrypoint_archive([
+            ("Telegram", ("Telegram/target",), 0o755),
+            ("Telegram.bin", linux_program(62), 0o755),
+            ("target", b"#!/bin/sh\n", 0o755),
+        ])
+        with patch.object(release, "signer") as signer, self.assertRaisesRegex(SystemExit, "regular Linux entry point Telegram"):
+            self.run_script(package)
+        signer.assert_not_called()
+
     def test_packages_with_more_than_one_root_are_refused_before_signing(self):
         for name, program in [("windows.zip", windows_program(0x8664)), ("linux.tar.gz", linux_program(62))]:
             for changes in [{"program_root": "other"}, {"extra_root": True}]:
