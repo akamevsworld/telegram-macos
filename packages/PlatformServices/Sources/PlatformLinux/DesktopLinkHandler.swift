@@ -67,7 +67,7 @@ public struct DesktopLinkHandler {
     }
 
     private func writeDesktopFile(_ id: String, type: String) -> String? {
-        guard let executable = DesktopEntryText.executable(executable) else { return nil }
+        guard let executable = DesktopEntryText.linkExecutable(executable) else { return nil }
         let menu = menuIcon.flatMap(DesktopEntryText.path).map { "Icon=\($0)\nCategories=Network;InstantMessaging;\nStartupWMClass=telegram" }
         let command = "Exec=\(executable.command) %u\nTryExec=\(executable.path)"
         let entry = Data("\(DesktopEntryText.header)Telegram\n\(command)\n\(menu ?? "NoDisplay=true")\nMimeType=\(type);\n".utf8)
@@ -155,8 +155,16 @@ enum DesktopEntryText {
         escaped(text, ["%": "%%", "\\": #"\\\\"#, "\"": #"\\""#, "`": #"\\`"#, "$": #"\\$"#, "\t": #"\\t"#])
     }
 
+    static func linkExecutable(_ text: String) -> (command: String, path: String)? {
+        shellExecutable(text, alwaysQuote: false)
+    }
+
     static func shareExecutable(_ text: String) -> (command: String, path: String)? {
-        guard text.contains("=") else { return executable(text, alwaysQuote: true) }
+        shellExecutable(text, alwaysQuote: true)
+    }
+
+    private static func shellExecutable(_ text: String, alwaysQuote: Bool) -> (command: String, path: String)? {
+        guard text.contains("=") else { return executable(text, alwaysQuote: alwaysQuote) }
         let script = argument(#"exec "$0" "$@""#)
         return path(text).map { ("/bin/sh -c \"\(script)\" \"\(argument(text))\"", $0) }
     }

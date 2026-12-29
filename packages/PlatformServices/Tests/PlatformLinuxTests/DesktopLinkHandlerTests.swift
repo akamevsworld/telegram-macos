@@ -200,6 +200,13 @@ final class DesktopLinkHandlerTests: XCTestCase {
         XCTAssertFalse(files.fileExists(atPath: entry))
     }
 
+    func testAnEqualsPathUsesTheShellWrapper() throws {
+        handler("/opt/a=b/Telegram").register(scheme: "tg")
+        let text = try read(entry)
+        XCTAssertTrue(text.contains("\nTryExec=/opt/a=b/Telegram\n"))
+        XCTAssertTrue(text.contains(#"Exec=/bin/sh -c "exec \"\$0\" \"\$@\"" "/opt/a=b/Telegram" %u"#))
+    }
+
     func testNothingIsWrittenInASandbox() throws {
         var links = handler()
         links.environment["SNAP"] = "/snap/telegram/1"
