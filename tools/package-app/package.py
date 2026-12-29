@@ -135,6 +135,7 @@ desktop_try_exec() {
 forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
     # Ярлык нужен, чтобы определить владельца при повторной попытке.
+    check_mime_links || return $?
     for list in "$config/mimeapps.list" "$applications/mimeapps.list"; do
         forget_links "$1" "$list" || return $?
     done
@@ -146,6 +147,24 @@ forget() {
         done
     done || return $?
     rm -f "$applications/$1"
+}
+check_mime_links() {
+    for list in "$config/mimeapps.list" "$applications/mimeapps.list"; do
+        check_mime_link "$list" || return $?
+    done
+    printf '%s\n' "${XDG_CURRENT_DESKTOP:-}" | LC_ALL=C tr '[:upper:]:' '[:lower:]\n' |
+    while IFS= read -r desktop; do
+        case $desktop in ''|*[!a-z0-9_.-]*) continue ;; esac
+        for list in "$config/$desktop-mimeapps.list" "$applications/$desktop-mimeapps.list"; do
+            check_mime_link "$list" || exit $?
+        done
+    done
+}
+check_mime_link() {
+    links=$(readlink -f "$1" || :)
+    [ -w "$links" ] || return 0
+    [ -f "$links" ] || return 1
+    [ -w "${links%/*}" ] || return 1
 }
 forget_links() {
     links=$(readlink -f "$2" || :)

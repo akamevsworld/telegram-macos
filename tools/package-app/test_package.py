@@ -1948,6 +1948,19 @@ int main(int argc, char **argv) {
         self.assertEqual(links.read_text(), original.replace("telegram.desktop;", ""))
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_does_not_partly_change_mimeapps_when_another_list_is_a_directory(self):
+        entry = self.installed()
+        original = "[Default Applications]\nx-scheme-handler/tg=telegram.desktop;other.desktop;\n"
+        links = self.put("config/mimeapps.list", original)
+        (self.root / "data/applications/mimeapps.list").mkdir()
+
+        result = self.script("uninstall")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(links.read_text(), original)
+        self.assertTrue(self.output.exists() and entry.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_uninstall_removes_a_final_handler_from_a_crlf_list(self):
         self.installed()
         tg = "x-scheme-handler/tg"
