@@ -522,6 +522,15 @@ class ReleaseTests(unittest.TestCase):
             release.read_package(missing)
         self.assertEqual(str(result.exception), f"{missing} does not exist")
 
+    def test_missing_release_metadata_reports_the_field_before_signing(self):
+        for field in ("CFBundleVersion", "CFBundleShortVersionString"):
+            with self.subTest(field=field):
+                package = self.package("missing-metadata.tar.gz", linux_program(62), **{field: None})
+                with patch.object(release, "signer") as signer:
+                    with self.assertRaisesRegex(SystemExit, f"was packed without {field}"):
+                        self.run_script(package)
+                signer.assert_not_called()
+
     def test_another_key_signs_nothing(self):
         package = self.package("first.zip", windows_program(0x8664), SUPublicEDKey="another")
         with patch.object(release, "signer", side_effect=self.stand_in) as signer, self.assertRaisesRegex(SystemExit, "expect another key"):

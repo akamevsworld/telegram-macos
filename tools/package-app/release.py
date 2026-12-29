@@ -135,6 +135,9 @@ def read_package(path):
         sys.exit(f"{path} {archive_problem}")
     if not information.get("SUFeedURL") or not information.get("SUPublicEDKey"):
         sys.exit(f"{path} was packed without --feed, so it could never be updated again")
+    for key in ("CFBundleVersion", "CFBundleShortVersionString"):
+        if not information.get(key):
+            sys.exit(f"{path} was packed without {key}")
     return {
         "path": path,
         "system": system,
