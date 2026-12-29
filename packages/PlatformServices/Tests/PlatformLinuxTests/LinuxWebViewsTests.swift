@@ -555,6 +555,25 @@ final class LinuxWebViewsTests: XCTestCase {
         XCTAssertEqual(responses, 0)
     }
 
+    func testCrashCancelsAnOwnSchemeLoaderBeforeItsReply() {
+        var cancelled = 0
+        var reply: PlatformReply<Result<PlatformWebResponse, Error>>?
+        let setup = PlatformWebViewSetup(messageName: "app")
+        setup.loaders = ["site": { _, response in
+            reply = response
+            PlatformBlockObservation { cancelled += 1 }
+        }]
+        let browser = Browser(setup)
+        var responses = 0
+        browser.page.send(.resource("site://old") { _ in responses += 1 })
+
+        browser.page.send(.crashed)
+        reply?(.success(PlatformWebResponse(status: 200, headers: [:], body: Data())))
+
+        XCTAssertEqual(cancelled, 1)
+        XCTAssertEqual(responses, 0)
+    }
+
     func testTheSetupAndTheCacheReachTheEngine() {
         let setup = PlatformWebViewSetup(messageName: "a", store: .ephemeral), browser = Browser(setup)
         XCTAssertTrue(browser.page.setup === setup)

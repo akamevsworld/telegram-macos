@@ -48,6 +48,7 @@ final class LinuxWebView: DesktopWebView, LinuxWebPageClient {
     }
 
     override func clearState() {
+        super.clearPending()
         (request, approved, visit) = (nil, nil, nil)
         refuseQuestions()
     }
