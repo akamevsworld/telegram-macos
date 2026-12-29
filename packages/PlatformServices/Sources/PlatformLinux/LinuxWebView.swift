@@ -9,6 +9,8 @@ final class LinuxWebView: DesktopWebView, LinuxWebPageClient {
     private var approved: (url: URL, load: DesktopWebLoad?)?
     private var visit: (load: DesktopWebLoad, url: URL?, isCommitted: Bool, isCancelled: Bool)?
     private var questions: [Int: (Bool) -> Void] = [:]
+    private var fileReply: PlatformReply<[URL]?>?
+    private var fileToken = 0
 
     init(_ setup: PlatformWebViewSetup, deliver: @escaping (@escaping () -> Void) -> Void, _ handler: @escaping (PlatformWebEvent) -> Void) {
         self.deliver = deliver
@@ -49,6 +51,9 @@ final class LinuxWebView: DesktopWebView, LinuxWebPageClient {
 
     override func clearState() {
         super.clearPending()
+        fileReply?.callAsFunction(nil)
+        fileToken &+= 1
+        fileReply = nil
         (request, approved, visit) = (nil, nil, nil)
         refuseQuestions()
     }
@@ -111,7 +116,17 @@ final class LinuxWebView: DesktopWebView, LinuxWebPageClient {
         case let .alert(text, answer): send(.alert(text, PlatformReply(fallback: (), answer)))
         case let .confirm(text, answer): send(.confirm(text, PlatformReply(fallback: false, answer)))
         case let .capture(kind, answer): send(.capture(kind, PlatformReply(fallback: .ask) { answer($0 == .allow) }))
-        case let .chooseFiles(multiple, answer): send(.chooseFiles(multiple: multiple, folders: false, PlatformReply(fallback: nil, answer)))
+        case let .chooseFiles(multiple, answer):
+            fileReply?.callAsFunction(nil)
+            fileToken &+= 1
+            let token = fileToken
+            let reply = PlatformReply<[URL]?>(fallback: nil) { [weak self] files in
+                guard let self, self.isOpen, self.fileToken == token else { return }
+                self.fileReply = nil
+                answer(files)
+            }
+            fileReply = reply
+            send(.chooseFiles(multiple: multiple, folders: false, reply))
         case let .resource(address, answer): serve(address, answer)
         case let .window(window): send(.window(window))
         case .resized: send(.resized)

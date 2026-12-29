@@ -574,6 +574,18 @@ final class LinuxWebViewsTests: XCTestCase {
         XCTAssertEqual(responses, 0)
     }
 
+    func testCrashRefusesAFileChooserBeforeItsLateReply() {
+        let browser = Browser()
+        var files: [[URL]?] = []
+        browser.page.send(.chooseFiles(multiple: false) { files.append($0) })
+        XCTAssertEqual(browser.files.count, 1)
+
+        browser.page.send(.crashed)
+        browser.files[0]([URL(string: "file:///late")!])
+
+        XCTAssertEqual(files, [nil])
+    }
+
     func testTheSetupAndTheCacheReachTheEngine() {
         let setup = PlatformWebViewSetup(messageName: "a", store: .ephemeral), browser = Browser(setup)
         XCTAssertTrue(browser.page.setup === setup)
