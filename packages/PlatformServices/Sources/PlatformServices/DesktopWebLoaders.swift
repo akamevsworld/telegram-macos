@@ -15,7 +15,7 @@ public final class DesktopWebLoaders {
         let id = count
         loads[id] = .some(nil)
         let observation = loader(url, PlatformReply(fallback: .failure(PlatformWebLoadError.cancelled)) { [weak self] result in
-            self?.loads.removeValue(forKey: id)
+            guard self?.loads.removeValue(forKey: id) != nil else { return }
             answer(try? result.get())
         })
         if loads[id] != nil { loads[id] = observation }

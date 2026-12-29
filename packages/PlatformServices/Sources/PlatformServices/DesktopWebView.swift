@@ -115,7 +115,7 @@ open class DesktopWebView: PlatformWebView {
         completion(.failure(Self.closedError))
     }
     public func setBackground(_ color: PlatformColor) { if isOpen { desktopPage?.setBackground(color) } }
-    open func clearPending() {}
+    open func clearPending() { loaders.cancel() }
     open func clearState() {}
     open func clearPage() {}
 
