@@ -541,6 +541,22 @@ class ReleaseTests(unittest.TestCase):
             release.read_package(missing)
         self.assertEqual(str(result.exception), f"{missing} does not exist")
 
+    def test_missing_required_package_metadata_is_refused_before_signing(self):
+        original = self.package("Telegram-linux-x86_64.tar.gz", linux_program(62))
+        broken = self.folder / "broken.tar.gz"
+        with tarfile.open(original, "r:gz") as source, tarfile.open(broken, "w:gz") as target:
+            for member in source:
+                data = source.extractfile(member).read() if member.isfile() else None
+                if member.name.endswith("/Info.plist") and member.name.count("/") == 1:
+                    information = plistlib.loads(data)
+                    del information["CFBundleVersion"]
+                    data = plistlib.dumps(information)
+                    member.size = len(data)
+                target.addfile(member, io.BytesIO(data) if data is not None else None)
+        with patch.object(release, "signer") as signer, self.assertRaisesRegex(SystemExit, "is not a package"):
+            self.run_script(broken)
+        signer.assert_not_called()
+
     def test_another_key_signs_nothing(self):
         package = self.package("first.zip", windows_program(0x8664), SUPublicEDKey="another")
         with patch.object(release, "signer", side_effect=self.stand_in) as signer, self.assertRaisesRegex(SystemExit, "expect another key"):

@@ -129,6 +129,8 @@ def read_package(path):
     try:
         files, archive_problem = beginnings(path, {"Info.plist", *PROGRAMS})
         information = plistlib.loads(files["Info.plist"])
+        build = information["CFBundleVersion"]
+        version = information["CFBundleShortVersionString"]
     except FileNotFoundError:
         sys.exit(f"{path} does not exist")
     except (OSError, KeyError, ValueError, tarfile.TarError, zipfile.BadZipFile, plistlib.InvalidFileException):
@@ -143,8 +145,8 @@ def read_package(path):
     return {
         "path": path,
         "system": system,
-        "build": information["CFBundleVersion"],
-        "version": information["CFBundleShortVersionString"],
+        "build": build,
+        "version": version,
         "key": information["SUPublicEDKey"],
         "feed": information["SUFeedURL"],
     }
