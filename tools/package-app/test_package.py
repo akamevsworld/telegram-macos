@@ -1923,6 +1923,17 @@ int main(int argc, char **argv) {
         self.assertEqual(links.read_bytes(), f"{default}other.desktop;\r\n"
                          f"[Added Associations]\r\n{kept}".encode())
 
+    @unittest.skipUnless(sys.platform == "linux", "a package manifest for Linux")
+    def test_uninstall_removes_files_from_a_crlf_manifest(self):
+        self.installed()
+        manifest = self.output / package.FILES
+        manifest.write_bytes(manifest.read_bytes().replace(b"\n", b"\r\n"))
+
+        result = self.script("uninstall")
+
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(self.output.exists())
+
     def started(self):
         return (self.root / "started").read_text().split() if (self.root / "started").exists() else []
 

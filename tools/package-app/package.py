@@ -284,8 +284,9 @@ done
 if [ $# -eq 1 ]; then "$here/Telegram" --remove-data || exit 1; fi
 "$here/add-to-menu" --remove || exit 1
 cd "$here" || exit 1
-folders=$(grep '/$' @FILES@)
-grep -v -e '/$' -e '^add-to-menu$' -e '^uninstall$' -e '^@FILES@$' @FILES@ | tr '\n' '\0' | xargs -0 rm -f -- || {
+manifest=$(sed 's/\r$//' @FILES@)
+folders=$(printf '%s\n' "$manifest" | grep '/$')
+printf '%s\n' "$manifest" | grep -v -e '/$' -e '^add-to-menu$' -e '^uninstall$' -e '^@FILES@$' | tr '\n' '\0' | xargs -0 rm -f -- || {
     echo 'Some Telegram files could not be removed; fix permissions and run uninstall again' >&2
     exit 1
 }
