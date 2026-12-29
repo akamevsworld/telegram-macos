@@ -2127,6 +2127,35 @@ int main(int argc, char **argv) {
                     self.assertEqual(generated, [])
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_autostart_follows_a_moved_release_with_desktop_escapes(self):
+        def path(text):
+            return text.replace("\\", "\\\\")
+
+        def argument(text):
+            return path(text).replace("%", "%%").replace('"', '\\"').replace("`", "\\`").replace("$", "\\$").replace("\t", "\\t")
+
+        for name in ("Release\\old", 'Release"old', "Release$old", "Release`old", "Release%old"):
+            with self.subTest(folder=name):
+                self.installed(name)
+                self.put(f"{name}/Telegram.bin", b"binary").chmod(0o755)
+                old = f"{self.output}/Telegram"
+                prefix = "env " if "%" in old else ""
+                autostart = self.put(
+                    f"config/autostart/{package.AUTOSTART_ENTRY}.desktop",
+                    f"[Desktop Entry]\nTryExec={path(old)}\nExec={prefix}\"{argument(old)}\"\n",
+                )
+                moved = self.output.rename(self.root / f"{name} moved")
+                self.output = moved
+
+                result = self.script("add-to-menu", "--moved")
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                new = f"{moved}/Telegram"
+                new_prefix = "env " if "%" in new else ""
+                self.assertEqual(autostart.read_text(), f"[Desktop Entry]\nTryExec={path(new)}\nExec={new_prefix}\"{argument(new)}\"\n")
+                self.assertEqual(self.script("uninstall").returncode, 0)
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_autostart_follows_a_moved_release_when_path_has_equals(self):
         self.installed("Release=old")
         self.put("Release=old/Telegram.bin", b"binary").chmod(0o755)

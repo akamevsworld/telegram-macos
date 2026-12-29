@@ -170,13 +170,15 @@ move_autostart() {
     [ -f "$autostart" ] && [ ! -L "$autostart" ] && runnable "$here/Telegram.bin" && runnable "$here/Telegram" || return 0
     case $listed in /*/Telegram) ;; *) return 0 ;; esac
     [ -z "$(printf '%s' "$listed$here" | LC_ALL=C tr -cd '\001-\037\177')" ] || return 0
-    old_argument=$(printf '%s' "$listed" | sed 's/\\/\\\\\\\\/g; s/["`$]/\\\\&/g; s/%/%%/g; s/\t/\\t/g')
+    desktop_argument() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/["`$]/\\&/g; s/%/%%/g; s/\t/\\t/g'; }
+    old_argument=$(desktop_argument "$listed")
     old_prefix=
     new_prefix=
     case $listed in *%*) old_prefix='env ' ;; esac
     case $here in *%*) new_prefix='env ' ;; esac
     old_exec=$(printf 'Exec=%s"%s"' "$old_prefix" "$old_argument")
-    new_exec=$(printf 'Exec=%s"%s/Telegram"' "$new_prefix" "$argument")
+    new_argument=$(desktop_argument "$here")
+    new_exec=$(printf 'Exec=%s"%s/Telegram"' "$new_prefix" "$new_argument")
     autostart_text=$(
         section=
         desktop_seen=
