@@ -140,11 +140,14 @@ def read_package(path):
         sys.exit(f"{path} {archive_problem}")
     if not information.get("SUFeedURL") or not information.get("SUPublicEDKey"):
         sys.exit(f"{path} was packed without --feed, so it could never be updated again")
+    build, version = information.get("CFBundleVersion"), information.get("CFBundleShortVersionString")
+    if not all(isinstance(value, str) and value.strip() for value in (build, version)):
+        sys.exit(f"{path} was packed without version metadata")
     return {
         "path": path,
         "system": system,
-        "build": information["CFBundleVersion"],
-        "version": information["CFBundleShortVersionString"],
+        "build": build,
+        "version": version,
         "key": information["SUPublicEDKey"],
         "feed": information["SUFeedURL"],
     }

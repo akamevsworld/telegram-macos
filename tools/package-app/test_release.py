@@ -323,6 +323,20 @@ class ReleaseTests(unittest.TestCase):
                     signer.assert_not_called()
                 self.assertEqual(output.read_bytes(), b"original")
 
+    def test_missing_or_empty_version_metadata_is_refused_before_signing(self):
+        output = self.folder / "versions.xml"
+        output.write_bytes(b"previous feed")
+        cases = [
+            self.package("missing.zip", windows_program(0x8664), CFBundleVersion=None),
+            self.package("empty.zip", windows_program(0x8664), CFBundleVersion="", CFBundleShortVersionString=" "),
+        ]
+        for package in cases:
+            with self.subTest(package=package.name), patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                with self.assertRaisesRegex(SystemExit, "packed without version metadata"):
+                    self.run_script(package)
+                signer.assert_not_called()
+            self.assertEqual(output.read_bytes(), b"previous feed")
+
     def test_packages_that_do_not_belong_together_are_refused(self):
         first = self.package("first.zip", windows_program(0x8664))
         cases = [
