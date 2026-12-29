@@ -138,7 +138,8 @@ def read_package(path):
         sys.exit(f"{path} holds no program for Linux or Windows")
     if archive_problem:
         sys.exit(f"{path} {archive_problem}")
-    if not information.get("SUFeedURL") or not information.get("SUPublicEDKey"):
+    feed_url, key = information.get("SUFeedURL"), information.get("SUPublicEDKey")
+    if not isinstance(feed_url, str) or not feed_url or not isinstance(key, str) or not key:
         sys.exit(f"{path} was packed without --feed, so it could never be updated again")
     build, version = information.get("CFBundleVersion"), information.get("CFBundleShortVersionString")
     if not all(isinstance(value, str) and value.strip() for value in (build, version)):
@@ -148,8 +149,8 @@ def read_package(path):
         "system": system,
         "build": build,
         "version": version,
-        "key": information["SUPublicEDKey"],
-        "feed": information["SUFeedURL"],
+        "key": key,
+        "feed": feed_url,
     }
 
 

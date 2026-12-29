@@ -337,6 +337,21 @@ class ReleaseTests(unittest.TestCase):
                 signer.assert_not_called()
             self.assertEqual(output.read_bytes(), b"previous feed")
 
+    def test_non_string_appcast_metadata_is_refused_before_signing(self):
+        output = self.folder / "versions.xml"
+        output.write_bytes(b"previous feed")
+        cases = [
+            self.package("feed-int.zip", windows_program(0x8664), SUFeedURL=123),
+            self.package("key-list.zip", windows_program(0x8664), SUPublicEDKey=["key"]),
+            self.package("build-int.zip", windows_program(0x8664), CFBundleVersion=283875),
+        ]
+        for package in cases:
+            with self.subTest(package=package.name), patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                with self.assertRaisesRegex(SystemExit, "packed without --feed|packed without version metadata"):
+                    self.run_script(package)
+                signer.assert_not_called()
+            self.assertEqual(output.read_bytes(), b"previous feed")
+
     def test_packages_that_do_not_belong_together_are_refused(self):
         first = self.package("first.zip", windows_program(0x8664))
         cases = [
