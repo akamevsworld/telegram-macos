@@ -2060,6 +2060,30 @@ int main(int argc, char **argv) {
                 expected = written.replace(str(first), str(self.output)) if kind == "missing binary" else written
                 self.assertEqual(entry.read_text(), expected)
 
+    @unittest.skipUnless(sys.platform == "linux", "a Linux desktop launcher")
+    def test_a_failed_menu_write_does_not_move_autostart(self):
+        entry = self.installed("First copy")
+        self.put("First copy/Telegram.bin").chmod(0o755)
+        written = entry.read_bytes()
+        first = self.output
+        moved = self.root / "Moved copy"
+        shutil.copytree(first, moved)
+        autostart = self.put(f"config/autostart/{package.AUTOSTART_ENTRY}.desktop",
+                             f"[Desktop Entry]\nTryExec={first}/Telegram\nExec=\"{first}/Telegram\"\n")
+        first.rename(self.root / "Moved original")
+        self.output = moved
+        entry.chmod(0o444)
+        try:
+            failed = self.script("add-to-menu", "--moved")
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertEqual(entry.read_bytes(), written)
+            self.assertIn(f"TryExec={first}/Telegram", autostart.read_text())
+        finally:
+            entry.chmod(0o644)
+        self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
+        self.assertIn(f"TryExec={moved}/Telegram", entry.read_text())
+        self.assertIn(f"TryExec={moved}/Telegram", autostart.read_text())
+
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_autostart_follows_a_moved_release(self):
         release = os.environ.get("TELEGRAM_TEST_RELEASE")
