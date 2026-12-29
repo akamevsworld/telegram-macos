@@ -70,6 +70,21 @@ def linux_entrypoint_problem(archive, entries, root):
     return None
 
 
+def linux_zip_entrypoint_problem(archive, entries, root):
+    for name in ("Telegram", "Telegram.bin"):
+        member = entries.get((root, name))
+        if member is None or member.is_dir():
+            return f"does not contain a regular Linux entry point {name}"
+        mode = member.external_attr >> 16
+        if not mode & stat.S_IXUSR:
+            return f"contains Linux entry point {name} without owner execute permission"
+        if name == "Telegram" and not mode & stat.S_IRUSR:
+            with archive.open(member) as file:
+                if file.read(2) == b"#!":
+                    return f"contains Linux launcher {name} without owner read permission"
+    return None
+
+
 def beginnings(path, wanted):
     found = {}
     roots = set()
@@ -91,6 +106,7 @@ def beginnings(path, wanted):
         return parts
 
     if zipfile.is_zipfile(path):
+        entries = {}
         with zipfile.ZipFile(path) as archive:
             for member in archive.infolist():
                 mode = member.external_attr >> 16
@@ -98,9 +114,14 @@ def beginnings(path, wanted):
                              (member.create_system == 3 and stat.S_ISDIR(mode)) or
                              (member.create_system == 0 and bool(member.external_attr & 0x10)))
                 parts = parts_in_root(member.filename, member.create_system == 3 and stat.S_ISLNK(mode), directory)
+                if len(parts) == 2:
+                    entries[(parts[0], parts[1])] = member
                 if len(parts) == 2 and parts[1] in wanted:
                     with archive.open(member) as file:
                         found[parts[1]] = file.read(1 << 16)
+            system = package_system(found)
+            if problem is None and system and system.startswith("linux-"):
+                problem = linux_zip_entrypoint_problem(archive, entries, next(iter(roots)))
         return found, problem
     entries = {}
     with tarfile.open(path) as archive:

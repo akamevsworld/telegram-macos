@@ -122,6 +122,24 @@ class ReleaseTests(unittest.TestCase):
                     archive.addfile(member, io.BytesIO(data))
         return path
 
+    def linux_entrypoint_zip(self, launcher_mode=0o755, binary_mode=0o755):
+        path = self.folder / "linux-entrypoint.zip"
+        information = {
+            "CFBundleShortVersionString": "13.5", "CFBundleVersion": "283875",
+            "SUFeedURL": "https://example.org/versions.xml", "SUPublicEDKey": self.key,
+        }
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, data, mode in (
+                ("Info.plist", plistlib.dumps(information), 0o644),
+                ("Telegram", b"#!/bin/sh\nexec ./Telegram.bin\n", launcher_mode),
+                ("Telegram.bin", linux_program(62), binary_mode),
+            ):
+                member = zipfile.ZipInfo("Telegram/" + name)
+                member.create_system = 3
+                member.external_attr = (stat.S_IFREG | mode) << 16
+                archive.writestr(member, data)
+        return path
+
     def test_linux_missing_or_unusable_entrypoints_refused_before_signing(self):
         launcher = b"#!/bin/sh\nexec ./Telegram.bin\n"
         binary = linux_program(62)
@@ -180,6 +198,23 @@ class ReleaseTests(unittest.TestCase):
                     output = self.run_script(package)
                 self.assertTrue(output.is_file())
                 self.assertEqual(signer.call_args.args[0], "sign-feed")
+
+    def test_linux_zip_entrypoints_require_owner_execute_permission(self):
+        package = self.linux_entrypoint_zip()
+        with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+            self.run_script(package)
+        self.assertEqual(signer.call_args.args[0], "sign-feed")
+        for launcher_mode, binary_mode, error in (
+            (0o644, 0o755, "Telegram without owner execute"),
+            (0o355, 0o755, "Telegram without owner read"),
+            (0o755, 0o644, "Telegram.bin without owner execute"),
+        ):
+            with self.subTest(error=error):
+                package = self.linux_entrypoint_zip(launcher_mode, binary_mode)
+                with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                    with self.assertRaisesRegex(SystemExit, error):
+                        self.run_script(package)
+                    signer.assert_not_called()
 
     def test_one_item_holds_every_system(self):
         packages = self.four()
