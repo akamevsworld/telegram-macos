@@ -75,11 +75,11 @@ def beginnings(path, wanted):
     roots = set()
     problem = None
 
-    def parts_in_root(name, symlink, directory):
+    def parts_in_root(name, symlink, directory, windows=False):
         nonlocal problem
         if symlink:
             raise ValueError("the updater cannot install symbolic links")
-        parts = name.split("/")
+        parts = (name.replace("\\", "/") if windows else name).split("/")
         roots.add(parts[0])
         if parts[0] in ("", ".", "..") or len(roots) != 1:
             raise ValueError("archive must contain a single app directory")
@@ -99,7 +99,7 @@ def beginnings(path, wanted):
                 directory = (member.is_dir() or
                              (member.create_system == 3 and stat.S_ISDIR(mode)) or
                              (member.create_system == 0 and bool(member.external_attr & 0x10)))
-                parts = parts_in_root(member.filename, member.create_system == 3 and stat.S_ISLNK(mode), directory)
+                parts = parts_in_root(member.filename, member.create_system == 3 and stat.S_ISLNK(mode), directory, windows=True)
                 if len(parts) == 2 and parts[1] in wanted:
                     with archive.open(member) as file:
                         found[parts[1]] = file.read(1 << 16)

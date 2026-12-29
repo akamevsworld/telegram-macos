@@ -483,6 +483,12 @@ class ReleaseTests(unittest.TestCase):
             self.run_script(package)
         signer.assert_not_called()
 
+    def test_windows_parent_paths_with_backslashes_are_refused_before_signing(self):
+        package = self.package("windows-backslash.zip", windows_program(0x8664), extra_files=[("..\\outside", b"outside")])
+        with patch.object(release, "signer") as signer, self.assertRaisesRegex(SystemExit, "is not a package"):
+            self.run_script(package)
+        signer.assert_not_called()
+
     def test_other_files_and_addresses_are_refused(self):
         broken = self.folder / "broken.zip"
         broken.write_bytes(b"PK")
