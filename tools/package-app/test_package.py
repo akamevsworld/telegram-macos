@@ -401,6 +401,11 @@ class OldestSystemTests(unittest.TestCase):
             package.check_versions(self.output, self.OLDEST)
             self.assertEqual(package.library_folders(library), ["$ORIGIN"])
 
+    def test_malformed_elf_version_data_is_named(self):
+        (self.output / "Telegram.bin").write_bytes(b"\x7fELF\x02\x01")
+        with self.assertRaisesRegex(SystemExit, "Telegram.bin has malformed ELF version data"):
+            package.check_versions(self.output, self.OLDEST)
+
     def test_versions_of_every_needed_library_are_read(self):
         data = linux_needing(("libc.so.6", ["GLIBC_2.2.5", "GLIBC_2.34"]), ("libstdc++.so.6", ["GLIBCXX_3.4.30"]))
         self.assertEqual(list(package.needed_versions(data)), ["GLIBC_2.2.5", "GLIBC_2.34", "GLIBCXX_3.4.30"])

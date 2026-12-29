@@ -378,7 +378,10 @@ def check_versions(output, oldest):
             if file.read(4) != b"\x7fELF":
                 continue
             with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
-                versions = list(needed_versions(data))
+                try:
+                    versions = list(needed_versions(data))
+                except (UnicodeError, ValueError, struct.error) as error:
+                    sys.exit(f"{path.relative_to(output).as_posix()} has malformed ELF version data: {error}")
         newest = {}
         for name in versions:
             family, _, number = name.partition("_")
