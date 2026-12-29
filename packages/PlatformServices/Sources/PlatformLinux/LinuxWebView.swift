@@ -19,6 +19,7 @@ final class LinuxWebView: DesktopWebView, LinuxWebPageClient {
     override var history: (back: [PlatformWebHistoryItem], forward: [PlatformWebHistoryItem]) { page?.history ?? ([], []) }
 
     override func load(_ request: PlatformWebRequest) -> PlatformWebLoad? {
+        super.clearPending()
         open(request.url, schedule: deliver) { load in
             (self.request, approved) = ((load, request.url), nil)
             move(to: request.url)
@@ -41,6 +42,7 @@ final class LinuxWebView: DesktopWebView, LinuxWebPageClient {
     }
 
     override func clearPending() {
+        super.clearPending()
         (request, approved) = (nil, nil)
         cancelQuestions()
     }
