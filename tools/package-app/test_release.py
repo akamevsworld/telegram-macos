@@ -495,6 +495,7 @@ class ReleaseTests(unittest.TestCase):
             ("https://example.invalid:65536/builds", None),
             ("https://example.invalid:abc/builds", None),
             ("https://[::1]:65536/builds", None),
+            ("https://user:secret@example.org/builds", None),
             ("https://example.org/builds?test=1", None),
             ("https://example.org/builds#item", None),
             ("https://example.org/builds", "https://example.org/builds/"),

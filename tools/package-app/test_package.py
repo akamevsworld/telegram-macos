@@ -2114,9 +2114,9 @@ class InformationTests(unittest.TestCase):
 
     def test_unusable_update_feeds_are_rejected_before_the_build(self):
         for url in (
-            "http://example.org/versions.xml", "https:///versions.xml", "file:versions.xml",
+            "http://example.org/versions.xml", "https:///versions.xml", "file:versions.xml", "file://user:secret/tmp/versions.xml",
             "https://example.invalid:65536/versions.xml", "https://example.invalid:abc/versions.xml",
-            "https://[::1]:65536/versions.xml",
+            "https://[::1]:65536/versions.xml", "https://user:secret@example.org/versions.xml",
         ):
             with self.subTest(url=url):
                 result = subprocess.run([sys.executable, "-B", str(Path(package.__file__)), "output",

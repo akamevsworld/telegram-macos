@@ -193,6 +193,7 @@ def download_folder(value: str) -> str:
     try:
         address = urllib.parse.urlsplit(value)
         if (value.startswith("https://") and address.hostname
+                and address.username is None and address.password is None
                 and not any(char in "?#" or char.isspace() for char in value)):
             # urlsplit проверяет номер порта только при чтении port.
             _ = address.port
