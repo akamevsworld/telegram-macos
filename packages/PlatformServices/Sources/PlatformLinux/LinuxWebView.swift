@@ -11,6 +11,8 @@ final class LinuxWebView: DesktopWebView, LinuxWebPageClient {
     private var questions: [Int: (Bool) -> Void] = [:]
     private var fileReply: PlatformReply<[URL]?>?
     private var fileToken = 0
+    private var captureReplies: [Int: PlatformReply<PlatformWebCaptureAnswer>] = [:]
+    private var nextCapture = 0
 
     init(_ setup: PlatformWebViewSetup, deliver: @escaping (@escaping () -> Void) -> Void, _ handler: @escaping (PlatformWebEvent) -> Void) {
         self.deliver = deliver
@@ -54,6 +56,9 @@ final class LinuxWebView: DesktopWebView, LinuxWebPageClient {
         fileReply?.callAsFunction(nil)
         fileToken &+= 1
         fileReply = nil
+        let pendingCaptures = Array(captureReplies.values)
+        for reply in pendingCaptures { reply.callAsFunction(.ask) }
+        captureReplies = [:]
         (request, approved, visit) = (nil, nil, nil)
         refuseQuestions()
     }
@@ -115,7 +120,16 @@ final class LinuxWebView: DesktopWebView, LinuxWebPageClient {
         case let .newWindow(address): if let url = URL(string: address) { send(.newWindow(url)) }
         case let .alert(text, answer): send(.alert(text, PlatformReply(fallback: (), answer)))
         case let .confirm(text, answer): send(.confirm(text, PlatformReply(fallback: false, answer)))
-        case let .capture(kind, answer): send(.capture(kind, PlatformReply(fallback: .ask) { answer($0 == .allow) }))
+        case let .capture(kind, answer):
+            nextCapture &+= 1
+            let id = nextCapture
+            let reply = PlatformReply<PlatformWebCaptureAnswer>(fallback: .ask) { [weak self] value in
+                guard let self, self.captureReplies.removeValue(forKey: id) != nil else { return }
+                guard self.isOpen else { return }
+                answer(value == .allow)
+            }
+            captureReplies[id] = reply
+            send(.capture(kind, reply))
         case let .chooseFiles(multiple, answer):
             fileReply?.callAsFunction(nil)
             fileToken &+= 1

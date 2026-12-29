@@ -586,6 +586,18 @@ final class LinuxWebViewsTests: XCTestCase {
         XCTAssertEqual(files, [nil])
     }
 
+    func testCrashRefusesAPermissionBeforeItsLateReply() {
+        let browser = Browser()
+        var permissions: [Bool] = []
+        browser.page.send(.capture(.camera) { permissions.append($0) })
+        XCTAssertEqual(browser.captures.count, 1)
+
+        browser.page.send(.crashed)
+        browser.captures[0].1(.allow)
+
+        XCTAssertEqual(permissions, [false])
+    }
+
     func testTheSetupAndTheCacheReachTheEngine() {
         let setup = PlatformWebViewSetup(messageName: "a", store: .ephemeral), browser = Browser(setup)
         XCTAssertTrue(browser.page.setup === setup)
