@@ -68,6 +68,8 @@ final class DesktopShareEntryTests: XCTestCase {
         let process = try Process.run(URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", #"exec "$0" "$@""#, executable, "--share"])
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 0)
+    }
+
     func testAPathWithBackslashesCanBeMoved() throws {
         let old = root + #"/old/a\b/Telegram"#
         let current = root + #"/new/a\b/Telegram"#
