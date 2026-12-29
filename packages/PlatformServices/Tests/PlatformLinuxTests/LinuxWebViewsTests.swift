@@ -393,6 +393,19 @@ final class LinuxWebViewsTests: XCTestCase {
         XCTAssertEqual(browser.take(), ["address \(one)", "failed cancelled"])
     }
 
+    func testStoppingBeforeAQueuedLoadDoesNotStartIt() {
+        let host = FakeHost()
+        let setup = PlatformWebViewSetup(messageName: "app")
+        let view = host.views.makeView(setup) { _ in }
+
+        _ = view.load(PlatformWebRequest(URL(string: one)!))
+        _ = view.load(PlatformWebRequest(URL(string: two)!))
+        view.stopLoading()
+        host.settle()
+
+        XCTAssertEqual(host.pages[0].calls, ["stop"])
+    }
+
     func testStoppingAShownPageKeepsItsAddress() {
         let browser = Browser()
         _ = browser.load(one)

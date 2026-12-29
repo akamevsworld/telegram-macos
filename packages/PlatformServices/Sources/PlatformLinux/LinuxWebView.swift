@@ -9,6 +9,7 @@ final class LinuxWebView: DesktopWebView, LinuxWebPageClient {
     private var approved: (url: URL, load: DesktopWebLoad?)?
     private var visit: (load: DesktopWebLoad, url: URL?, isCommitted: Bool, isCancelled: Bool)?
     private var questions: [Int: (Bool) -> Void] = [:]
+    private var navigationToken = 0
 
     init(_ setup: PlatformWebViewSetup, deliver: @escaping (@escaping () -> Void) -> Void, _ handler: @escaping (PlatformWebEvent) -> Void) {
         self.deliver = deliver
@@ -19,11 +20,16 @@ final class LinuxWebView: DesktopWebView, LinuxWebPageClient {
     override var history: (back: [PlatformWebHistoryItem], forward: [PlatformWebHistoryItem]) { page?.history ?? ([], []) }
 
     override func load(_ request: PlatformWebRequest) -> PlatformWebLoad? {
+        navigationToken &+= 1
+        let token = navigationToken
         open(request.url, schedule: deliver) { load in
-            (self.request, approved) = ((load, request.url), nil)
-            move(to: request.url)
-            if isOpen { page?.load(request) }
-            cancelQuestions()
+            deliver { [weak self] in
+                guard let self, self.navigationToken == token else { return }
+                (self.request, self.approved) = ((load, request.url), nil)
+                self.move(to: request.url)
+                if self.isOpen { self.page?.load(request) }
+                self.cancelQuestions()
+            }
         }
     }
 
@@ -41,11 +47,13 @@ final class LinuxWebView: DesktopWebView, LinuxWebPageClient {
     }
 
     override func clearPending() {
+        navigationToken &+= 1
         (request, approved) = (nil, nil)
         cancelQuestions()
     }
 
     override func clearState() {
+        navigationToken &+= 1
         (request, approved, visit) = (nil, nil, nil)
         refuseQuestions()
     }
