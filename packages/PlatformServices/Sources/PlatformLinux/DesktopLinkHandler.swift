@@ -59,7 +59,17 @@ public struct DesktopLinkHandler {
         let argument = DesktopEntryText.argument(executable)
         let quoted = "\"\(argument)\""
         let commands = [argument, quoted, "env " + argument, "env " + quoted, "/bin/sh " + quoted].map { "Exec=" + $0 }
-        return lines.contains { line in commands.contains { line == $0 || line.hasPrefix($0 + " ") } }
+        var desktopEntry = false
+        for line in lines {
+            if line.hasPrefix("[") {
+                desktopEntry = line == "[Desktop Entry]"
+                continue
+            }
+            if desktopEntry && commands.contains(where: { line == $0 || line.hasPrefix($0 + " ") }) {
+                return true
+            }
+        }
+        return false
     }
 
     private func isOpened(_ type: String, besides own: [String]) -> Bool {

@@ -136,6 +136,20 @@ final class DesktopLinkHandlerTests: XCTestCase {
         XCTAssertFalse(files.fileExists(atPath: root + "/data"))
     }
 
+    func testAnActionExecDoesNotClaimAnInstalledEntry() throws {
+        try install("telegram.desktop", "Exec=/usr/bin/other %u\nMimeType=\(tg);\n[Desktop Action Telegram]\nExec=/opt/Telegram/telegram %u")
+        start()
+        XCTAssertFalse(files.fileExists(atPath: list))
+        XCTAssertFalse(files.fileExists(atPath: entry))
+    }
+
+    func testTheMainExecClaimsAnInstalledEntry() throws {
+        try install("telegram.desktop", "Exec=/opt/Telegram/telegram %u\nMimeType=\(tg);")
+        start()
+        XCTAssertEqual(try read(list), "[Default Applications]\n\(tg)=telegram.desktop;\n\n[Added Associations]\n\(tg)=telegram.desktop;\n")
+        XCTAssertFalse(files.fileExists(atPath: entry))
+    }
+
     private func install(_ name: String, in folder: String = "system", _ lines: String = "Exec=other %u\nMimeType=x-scheme-handler/tg;") throws {
         try files.createDirectory(atPath: root + "/" + folder + "/applications", withIntermediateDirectories: true)
         try write("[Desktop Entry]\nType=Application\n\(lines)\n", to: root + "/" + folder + "/applications/" + name)
