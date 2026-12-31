@@ -26,18 +26,6 @@ final class GalleryLoomScreensTests: XCTestCase {
         }
     }
 
-    func testThumbnailReuseRequiresTheSameObjectsInTheSameOrder() {
-        let first = NSMutableString(string: "first")
-        let second = NSMutableString(string: "second")
-        let replacement = NSMutableString(string: "first")
-        let current = [first, second]
-        XCTAssertEqual(first, replacement)
-        XCTAssertTrue(GalleryThumbnails.canReuseThumbnails(current, for: [first, second]))
-        for next in [[replacement, second], [second, first], [second], [first, second, replacement], []] {
-            XCTAssertFalse(GalleryThumbnails.canReuseThumbnails(current, for: next), "\(next)")
-        }
-    }
-
     func testUnchangedThumbnailStripStillPublishesEachRevision() throws {
         let thumbs = GalleryThumbnails()
         let document = try LoomScreenSource.bundled(id: "gallery.controls", bundle: .module).bundledDocument()

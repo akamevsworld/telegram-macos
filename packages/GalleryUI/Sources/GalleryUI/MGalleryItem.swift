@@ -135,7 +135,7 @@ public enum GalleryEntry: Comparable {
         switch self {
         case let .message(entry): return "\(entry.message?.stableId ?? 0)"
         case .photo, .instantMedia: return "\(stableId)"
-        case let .media(media, _, _): return "media_\(media.id?.id ?? 0)"
+        case let .media(media, index, _): return "media_\(index)_\(media.id?.id ?? 0)"
         }
     }
 

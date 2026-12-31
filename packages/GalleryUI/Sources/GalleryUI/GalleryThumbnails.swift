@@ -5,72 +5,28 @@ import LoomApp
 final class GalleryThumbnails {
     let images = LoomMediaImages()
     var onUpdate: ((Value) -> Void)?
-    private var keys: [AnyHashable: String] = [:]
-    private var itemsByKey: [String: MGalleryItem] = [:]
-    private var imageKeys: Set<String> = []
     private let policy = GalleryInteractionPolicy()
-    private var nextKey = 0
-    private var revision = 0
-    private var selectedKey: String?
-    private var records: [Value] = []
     private(set) var items: [MGalleryItem] = []
     var ends: [Value] = []
 
-    func item(_ key: String) -> MGalleryItem? { itemsByKey[key] }
+    func item(_ key: String) -> MGalleryItem? { items.first { $0.identifier == key } }
 
     func layoutItems(with galleryItems: [MGalleryItem], selectedIndex requested: Int, animated: Bool) {
         let (index, range) = thumbnailSelection(count: galleryItems.count, requested: requested) { galleryItems[$0].entry }
-        let visibleItems = Array(galleryItems[range])
-        if !Self.canReuseThumbnails(items, for: visibleItems) {
-            updateItems(visibleItems)
-        }
-        selectedKey = galleryItems.indices.contains(index) ? keys[galleryItems[index].stableId] : nil
-        revision += 1
+        let shown = galleryItems[range], known = Set(items.map(\.stableId))
+        for item in shown where !known.contains(item.stableId) && (item is MGalleryPhotoItem || item is MGalleryPeerPhotoItem) { item.fetch() }
+        let pictures = Dictionary(shown.compactMap { item in Self.thumbnail(for: item).map { (item.identifier, $0) } }, uniquingKeysWith: { $1 })
+        images.remove(items.map(\.identifier).filter { pictures[$0] == nil })
+        images.update(pictures)
+        items = Array(shown)
         onUpdate?(.record([
-            "index": .int(index), "total": .int(galleryItems.count),
-            "ends": .list(ends),
-            "items": .list(records), "selectedKey": selectedKey.map(Value.string) ?? .null,
-            "revision": .int(revision), "animated": .bool(animated),
+            "index": .int(index), "total": .int(galleryItems.count), "ends": .list(ends), "animated": .bool(animated),
+            "selectedKey": galleryItems.indices.contains(index) ? .string(galleryItems[index].identifier) : .null,
+            "items": .list(items.map { item in
+                .record(["id": .string(item.identifier), "hasImage": .bool(pictures[item.identifier] != nil),
+                         "protected": .bool(item.entry.isProtected(cachedData: item.cachedPeerData))])
+            }),
         ]))
-    }
-
-    static func canReuseThumbnails<Item: AnyObject>(_ current: [Item], for next: [Item]) -> Bool {
-        current.count == next.count && current.elementsEqual(next, by: { $0 === $1 })
-    }
-
-    private func updateItems(_ visibleItems: [MGalleryItem]) {
-        for item in visibleItems where keys[item.stableId] == nil && (item is MGalleryPhotoItem || item is MGalleryPeerPhotoItem) { item.fetch() }
-        items = visibleItems
-
-        let liveIds = Set(items.map(\.stableId))
-        let obsoleteKeys = keys.filter { !liveIds.contains($0.key) }
-        images.remove(Array(obsoleteKeys.values))
-        for (id, key) in obsoleteKeys {
-            keys[id] = nil
-            itemsByKey[key] = nil
-            imageKeys.remove(key)
-        }
-
-        var newImages: [String: LoomMediaImages.Item] = [:]
-        records = items.map { item in
-            let key = keys[item.stableId] ?? String(nextKey)
-            if keys.updateValue(key, forKey: item.stableId) == nil { nextKey += 1 }
-            if itemsByKey[key] !== item {
-                itemsByKey[key] = item
-                if let thumbnail = Self.thumbnail(for: item) {
-                    newImages[key] = thumbnail
-                    imageKeys.insert(key)
-                } else if imageKeys.remove(key) != nil {
-                    images.remove([key])
-                }
-            }
-            return .record([
-                "id": .string(key),
-                "hasImage": .bool(imageKeys.contains(key)),
-                "protected": .bool(item.entry.isProtected(cachedData: item.cachedPeerData)),
-            ])
-        }
-        images.update(newImages)
     }
 
     func thumbnailSelection(count: Int, requested: Int, entry: (Int) -> GalleryEntry) -> (index: Int, range: Range<Int>) {

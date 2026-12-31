@@ -428,7 +428,7 @@ final class GalleryWiringTests: OfflineWindowTests {
         try withScreens { screens, context in
             let window = try open(Self.photo(1), context, "A caption that is wider than the two thumbnails which stand below it", with: [Self.photo(2)], on: screens), pager = try XCTUnwrap(viewer).pager
             let bar = try XCTUnwrap(pager.controlsDocument), panel = try XCTUnwrap(pager.captionPanel), caption = panel.view, box = caption.convert(panel.layoutFrame, to: nil)
-            let thumbnail = bar.convert(bar.rect(of: try XCTUnwrap(bar.element(id: "1"))), to: nil), point = CGPoint(x: thumbnail.midX, y: box.midY), beside = CGPoint(x: 20, y: box.midY), center = CGPoint(x: thumbnail.midX, y: thumbnail.midY)
+            let thumbnail = bar.convert(bar.rect(of: try XCTUnwrap(bar.element(id: pager.thumbsControl.items[1].identifier))), to: nil), point = CGPoint(x: thumbnail.midX, y: box.midY), beside = CGPoint(x: 20, y: box.midY), center = CGPoint(x: thumbnail.midX, y: thumbnail.midY)
             var pressed: [String] = []
             for (name, document) in [("caption", caption), ("thumbnails", bar)] { document.onHostPrimaryPointer = { event, _ in pressed.append("\(name) \(event.eventKind)"); return true } }
             XCTAssertTrue(box.contains(point) && box.maxY <= thumbnail.minY)

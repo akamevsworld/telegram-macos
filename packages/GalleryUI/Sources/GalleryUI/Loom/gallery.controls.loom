@@ -101,7 +101,7 @@ on pointerMoved(inside) {
 on appear() { updateButtons(data.entry) }
 
 on stripChanged(value) {
-    strip = value
+    strip = [...value, "revision": (strip.revision ?? 0) + 1]
     if strip.animated {
         debounce("stripAnimation", 0.6) { strip.animated = false }
     }

@@ -435,3 +435,27 @@ test "a new More menu invalidates a pending delete confirmation" {
     advance(15)
     expectCall("ui.publish", count: 0)
 }
+
+test "each new strip gets its own place to scroll to, also when nothing in it changed" {
+    set(strip: ["items": [["id": "a", "hasImage": true], ["id": "b", "hasImage": true]], "selectedKey": "b", "index": 1, "total": 2, "revision": 4])
+    handle("stripChanged", args: [["items": strip.items, "selectedKey": "b", "index": 1, "total": 2, "animated": false]])
+    expect(strip.revision == 5 && element("selection.5").exists)
+    handle("stripChanged", args: [["items": strip.items, "selectedKey": "b", "index": 1, "total": 2, "animated": false]])
+    expect(strip.revision == 6 && element("selection.6").exists && !element("selection.5").exists)
+}
+
+test "a new strip shows its items in their order, also when only the order, one item or the count changed" {
+    set(strip: ["items": [["id": "a", "hasImage": true], ["id": "b", "hasImage": true]], "selectedKey": "a", "index": 0, "total": 2, "revision": 0])
+    handle("stripChanged", args: [["items": strip.items, "selectedKey": "a", "index": 0, "total": 2, "animated": false]])
+    expect(element("a").exists && element("b").exists && element("a").frame.x < element("b").frame.x)
+    handle("stripChanged", args: [["items": [["id": "b", "hasImage": true], ["id": "a", "hasImage": true]], "selectedKey": "a", "index": 1, "total": 2, "animated": false]])
+    expect(element("b").frame.x < element("a").frame.x)
+    handle("stripChanged", args: [["items": [["id": "b", "hasImage": true], ["id": "c", "hasImage": true]], "selectedKey": "c", "index": 1, "total": 2, "animated": false]])
+    expect(!element("a").exists && element("b").frame.x < element("c").frame.x)
+    handle("stripChanged", args: [["items": [["id": "b", "hasImage": true], ["id": "c", "hasImage": true], ["id": "a", "hasImage": true]], "selectedKey": "c", "index": 1, "total": 3, "animated": false]])
+    expect(element("b").frame.x < element("c").frame.x && element("c").frame.x < element("a").frame.x)
+    handle("stripChanged", args: [["items": [["id": "b", "hasImage": true]], "selectedKey": "b", "index": 0, "total": 1, "animated": false]])
+    expect(!element("a").exists && !element("b").exists && !element("c").exists)
+    handle("stripChanged", args: [["items": [], "selectedKey": nil, "index": 0, "total": 0, "animated": false]])
+    expect(!element("a").exists && !element("b").exists && !element("c").exists)
+}
