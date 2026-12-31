@@ -12,7 +12,7 @@ final class NewsReadingChannel {
     private static let userInputWindow: Double = 0.35
 
     private let value = ValuePromise<Value>(.null, ignoreRepeated: true)
-    private let detached = ValuePromise<Value>(.bool(false), ignoreRepeated: true)
+    private let edge = ValuePromise<Value>(.null, ignoreRepeated: true)
     private weak var observedView: LoomView?
     private weak var view: LoomView?
     private var relay = NewsReadingRelay()
@@ -28,7 +28,7 @@ final class NewsReadingChannel {
     private let motionFrames = DisplayTicker(beforeTick: NewsViewUpdates.joinRunLoopCommit)
     private var userInputUntil: TimeInterval = 0
     private var updatingHome = false
-    private var followed: (version: Int?, goal: CGFloat?)
+    private var followed: (version: Int?, goal: CGFloat?, shift: CGFloat) = (nil, nil, 0)
     private var homeUpdatesHeld = 0
 
     var tracker: NewsViewedTracker? {
@@ -68,9 +68,9 @@ final class NewsReadingChannel {
         return (value.get() |> deliverOnMainQueue).start(next: update).dispose
     }
 
-    func observeDetached(call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
+    func observeReadingEdge(call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         if let view = call.origin as? LoomView { observeList(view) }
-        return (detached.get() |> deliverOnMainQueue).start(next: update).dispose
+        return (edge.get() |> deliverOnMainQueue).start(next: update).dispose
     }
 
     func noteUserScroll() { userInputUntil = ProcessInfo.processInfo.systemUptime + Self.userInputWindow }
@@ -92,8 +92,7 @@ final class NewsReadingChannel {
     private func setAttached(_ value: Bool, _ reason: String) {
         guard attached != value else { return }
         attached = value
-        detached.set(.bool(!value))
-        if !value { stopMotion() }
+        if value { edge.set(.null) } else { stopMotion() }
         if NewsFeedTrace.enabled { NewsFeedTrace.log("reading sidebar \(value ? "attached" : "detached"): \(reason)") }
     }
 
@@ -102,13 +101,18 @@ final class NewsReadingChannel {
         updatingHome = true
         defer { updatingHome = false }
         if tabs.isPending { placeIfPending() } else { followHome() }
+        if !attached, let view, let scroll = channelsScroll(in: view) { updateEdge(view, scroll) }
     }
 
     private func followHome() {
         guard let view, view.window != nil, let scroll = channelsScroll(in: view) else { return }
-        let version = view.value(of: "channelsVersion")?.asInt, goal = followOffset(view)
-        if version != followed.version { motion.listMoved(to: scroll.scrollOffset.y) }
-        followed.version = version
+        let version = view.value(of: "channelsVersion")?.asInt, shift = channelsShift(view), goal = followOffset(view)
+        if version != followed.version {
+            let kept = attached && goal != nil ? (motion.placed ?? scroll.scrollOffset.y) + shift - followed.shift : scroll.scrollOffset.y
+            motion.listMoved(to: kept)
+            setList(view, scroll: scroll, to: kept)
+        }
+        (followed.version, followed.shift) = (version, shift)
         guard goal != followed.goal, ProcessInfo.processInfo.systemUptime >= relay.jumpsUntil else { return }
         followed.goal = goal
         if attached, let goal { trackChannels(view, scroll: scroll, to: goal) }
@@ -165,6 +169,7 @@ final class NewsReadingChannel {
         }
         setAttached(true, "placement")
         tabs.placed(on: tab)
+        (followed.version, followed.shift) = (view.value(of: "channelsVersion")?.asInt, channelsShift(view))
         moveChannels(view, scroll: scroll, to: target, duration: 0)
         settleTimer.push(delay: Self.settleDelay)
         if NewsFeedTrace.enabled {
@@ -190,6 +195,13 @@ final class NewsReadingChannel {
     }
 
     private func followOffset(_ view: LoomView) -> CGFloat? { view.value(of: "readingGoal")?.asDouble.map { CGFloat($0) } }
+
+    private func channelsShift(_ view: LoomView) -> CGFloat { CGFloat(view.value(of: "channelsShift")?.asDouble ?? 0) }
+
+    private func updateEdge(_ view: LoomView, _ scroll: Element) {
+        let seen = view.value(of: "readingSeen")?.asList?.compactMap(\.asDouble) ?? [], offset = Double(scroll.scrollOffset.y)
+        edge.set(seen.count != 2 || offset >= seen[0] && offset <= seen[1] ? .null : .string(offset > seen[1] ? "above" : "below"))
+    }
 
     private func moveChannels(_ view: LoomView, scroll: Element, to target: CGFloat, duration: Double) {
         apply(motion.move(to: target, from: scroll.scrollOffset.y, height: scroll.frame.height, duration: NewsMorphMotion.reducesMotion ? 0 : duration, at: PlatformClock.now), view, scroll: scroll)
@@ -251,6 +263,7 @@ final class NewsReadingChannel {
             if !self.movingList, !self.tabs.isPending, self.attached, self.motion.isMoved(to: element.scrollOffset.y), self.isUserMoving(view, scroll: element) {
                 self.setAttached(false, String(format: "user scroll to %.1f, placed %.1f", element.scrollOffset.y, self.motion.placed ?? -1))
             }
+            if !self.attached { self.updateEdge(view, element) }
         }
     }
 

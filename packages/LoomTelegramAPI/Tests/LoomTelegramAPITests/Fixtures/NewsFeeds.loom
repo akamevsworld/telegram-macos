@@ -4,7 +4,7 @@ import newsSearch
 
 state home = nil from newsHome.state()
 state reading = nil from newsHome.reading()
-state detached = false from newsHome.readingDetached()
+state edge = nil from newsHome.readingEdge()
 state viewed = 0 from newsHome.viewedVersion()
 state matches = nil from newsHome.readerMatches("q")
 state rows = [] from newsList.rows(0)
