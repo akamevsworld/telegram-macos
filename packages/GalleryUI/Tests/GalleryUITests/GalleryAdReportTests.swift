@@ -27,7 +27,7 @@ final class GalleryAdReportTests: XCTestCase {
     private let ad = EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: OfflineAccount.ownId, namespace: Namespaces.Message.Local, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Ad", attributes: [AdMessageAttribute(opaqueId: Data([5]), messageType: .sponsored, url: "", buttonText: "", sponsorInfo: nil, additionalInfo: nil, canReport: true, hasContentMedia: false, minDisplayDuration: nil, maxDisplayDuration: nil)], media: [], peers: .init(), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
 
     func testTheAdGoesOnlyWithAnAcceptedReportAndEndsAWaitingOne() throws {
-        let playback = GalleryVideoPlayback(context: Context()), page = try Self.page(), view = try XCTUnwrap(page.loomView), film = HeadlessWindow()
+        let playback = GalleryVideoPlayback(context: Context()), page = try Self.page(), film = HeadlessWindow()
         var window: HeadlessWindow? = HeadlessWindow()
         playback.windowProvider = { window }
         playback.attach(page)
@@ -47,9 +47,9 @@ final class GalleryAdReportTests: XCTestCase {
         defer { AppActions.unregister(.featureReportAd) }
         playback.setAd(message: ad, arguments: SVideoAdsArguments(removeAd: { removed.append($0) }, markAsSeen: { _ in }, invoke: { _ in }))
         playback.perform(["reportAd"])
-        XCTAssertEqual(view.runtime.value(of: "reportingAd"), true)
+        XCTAssertEqual(page.slotValue("reportingAd"), true)
         finished[0]()
-        XCTAssertEqual(view.runtime.value(of: "reportingAd"), false)
+        XCTAssertEqual(page.slotValue("reportingAd"), false)
         XCTAssertTrue(removed.isEmpty)
         accepted[0]()
         XCTAssertEqual(removed, [ad])
@@ -57,7 +57,7 @@ final class GalleryAdReportTests: XCTestCase {
         XCTAssertEqual(ended, 1)
         playback.setAd(message: nil, arguments: nil)
         XCTAssertEqual(ended, 2)
-        XCTAssertEqual(view.runtime.value(of: "reportingAd"), false)
+        XCTAssertEqual(page.slotValue("reportingAd"), false)
     }
 
     func testAClosedViewerEndsAWaitingReport() throws {

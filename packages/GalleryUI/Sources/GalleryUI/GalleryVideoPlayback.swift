@@ -129,12 +129,12 @@ final class GalleryVideoPlayback {
             closeGalleryViewer(false)
             LoomScreens.open("settings.transcription", context: context, presentation: .push, navigation: context.bindings.rootNavigation())
         case "menu":
-            guard args.count == 2, let view = screen?.loomView, let anchor = view.popoverAnchor(id: args[1].text, slot: args[1].text),
+            guard args.count == 2, let screen, let view = screen.platformView, let anchor = view.popoverAnchor(id: args[1].text, slot: args[1].text),
                   let event = GalleryMenuPresentation.event(at: anchor) else { return }
             let handler = args[0].text
             let options = handler == "optionsMenu" ? [optionsMenuState()] : []
             GalleryMenuPresentation.run(in: view, options: .init(event: event, anchor: anchor)) {
-                _ = view.handle(handler, options)
+                _ = screen.handle(handler, options)
             }
         case "setRate":
             guard let rate = args.first?.asDouble, rate.isFinite else { return }
@@ -167,15 +167,15 @@ final class GalleryVideoPlayback {
                 setAd(message: nil, arguments: nil)
             }
         case "movePipWindow":
-            guard args.count == 2, let x = args[0].asDouble, let y = args[1].asDouble, let view = screen?.loomView, let window = view.window else { return }
+            guard args.count == 2, let x = args[0].asDouble, let y = args[1].asDouble, let view = screen?.platformView, let window = view.window else { return }
             let grip = view.convert(CGPoint(x: x, y: y), to: nil), pointer = window.mouseLocationOutsideOfEventStream
             window.setFrameOrigin(window.convertPoint(toScreen: CGPoint(x: pointer.x - grip.x, y: pointer.y - grip.y)))
         case "reportAd":
-            guard let message = adMessage, let id = message.adAttribute?.opaqueId, let view = screen?.loomView else { return }
+            guard let message = adMessage, let id = message.adAttribute?.opaqueId, let screen else { return }
             let arguments = adArguments
             let report = AppActions.perform(.featureReportAd, context, ({ [weak self] in self?.currentWindow() }, id, { arguments?.removeAd(message) })) ?? .complete()
-            view.publish("reportingAd", .bool(true))
-            adReport.set((report |> afterDisposed { [weak view] in view?.publish("reportingAd", .bool(false)) }).start())
+            screen.set("reportingAd", .bool(true))
+            adReport.set((report |> afterDisposed { [weak screen] in screen?.set("reportingAd", .bool(false)) }).start())
         default: break
         }
     }
@@ -183,19 +183,18 @@ final class GalleryVideoPlayback {
     var isPipMode: Bool { snapshot["isPipMode"]?.isTruthy == true }
 
     func insideControls(in container: SVideoView, at point: NSPoint) -> Bool {
-        let controlsHidden = screen?.loomView?.value(of: "controlsHidden") != false
+        let controlsHidden = screen?.slotValue("controlsHidden") != false
         if isPipMode { return !controlsHidden && NSPointInRect(point, container.bounds) }
-        guard let loomView = screen?.loomView else { return false }
-        let local = loomView.convert(point, from: container)
+        guard let page = screen?.platformView else { return false }
+        let local = page.convert(point, from: container)
         for id in ["undoVideoCaptions", "adCard"] {
-            if let element = loomView.element(id: id), loomView.rect(of: element).contains(local) { return true }
+            if page.pageRect(id: id)?.contains(local) == true { return true }
         }
-        if !controlsHidden, let panel = loomView.element(id: "controlsPanel") {
-            let rect = loomView.rect(of: panel)
-            lastControlsPanelRect = (rect, loomView.bounds.size)
+        if !controlsHidden, let rect = page.pageRect(id: "controlsPanel") {
+            lastControlsPanelRect = (rect, page.bounds.size)
             return rect.contains(local)
         }
-        guard let cached = lastControlsPanelRect, cached.viewport == loomView.bounds.size else { return false }
+        guard let cached = lastControlsPanelRect, cached.viewport == page.bounds.size else { return false }
         return cached.rect.contains(local)
     }
 
@@ -223,7 +222,7 @@ final class GalleryVideoPlayback {
             && status.baseRate == previous?.baseRate && status.volume == previous?.volume && status.duration == previous?.duration
             && status.timestamp >= (previous?.timestamp ?? 0) && status.timestamp < status.duration
             && status.generationTimestamp > 0 && (previous?.generationTimestamp ?? 0) > 0
-        if wasContinuing, continuing, screen?.loomView?.runtime.value(of: "controlsHidden") == true, screen?.loomView?.runtime.value(of: "seekTarget") == .null {
+        if wasContinuing, continuing, screen?.slotValue("controlsHidden") == true, screen?.slotValue("seekTarget") == .null {
             deferredTime = true
             return
         }
@@ -287,7 +286,7 @@ final class GalleryVideoPlayback {
 
     func send(_ event: String, _ argument: Value = .null) {
         _ = screen?.handle(event, [argument])
-        if deferredTime, let currentStatus, screen?.loomView?.runtime.value(of: "controlsHidden") == false { show(currentStatus) }
+        if deferredTime, let currentStatus, screen?.slotValue("controlsHidden") == false { show(currentStatus) }
     }
 
     private func optionsPatch() -> [String: Value] {
@@ -365,7 +364,7 @@ final class GalleryVideoPlayback {
         return .record(["rate": .double(DeviceSettings.playingVideoRate), "quality": quality, "captionsOffered": .bool(captionDuration != nil), "captionsEnabled": .bool(captions != nil)])
     }
 
-    private func currentWindow() -> PlatformWindow? { windowProvider?() ?? screen?.loomView?.hostWindow }
+    private func currentWindow() -> PlatformWindow? { windowProvider?() ?? screen?.platformView?.hostWindow }
 
     func set(_ values: [String: Value]) {
         snapshot.merge(values) { _, value in value }

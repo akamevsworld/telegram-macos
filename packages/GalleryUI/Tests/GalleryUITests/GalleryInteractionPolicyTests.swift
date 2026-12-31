@@ -47,7 +47,7 @@ final class GalleryInteractionPolicyTests: XCTestCase {
     func testTheFloatingWindowStaysUnderThePointer() throws {
         for rightToLeft in [false, true] {
             let window = try XCTUnwrap(TestWindow.make(CGSize(width: 250, height: 140)) as? PointerWindow), playback = GalleryVideoPlayback(context: TestAccountContext())
-            let page = try GalleryAdReportTests.page(["controlsHidden": false], size: window.frame.size), film = try XCTUnwrap(page.loomView)
+            let page = try GalleryAdReportTests.page(["controlsHidden": false], size: window.frame.size), film = try XCTUnwrap(page.platformView)
             page.onPublish = playback.perform
             window.contentView?.addSubview(page.view)
             playback.attach(page)
@@ -146,9 +146,9 @@ final class GalleryInteractionPolicyTests: XCTestCase {
     }
     func testHiddenVideoControlsSkipClockTicksAndReopenAtTheCurrentTime() throws {
         let playback = GalleryVideoPlayback(context: TestAccountContext())
-        let page = try GalleryAdReportTests.page(["controlsHidden": true]), film = try XCTUnwrap(page.loomView)
+        let page = try GalleryAdReportTests.page(["controlsHidden": true])
         playback.attach(page)
-        func time() -> Double? { if case let .record(data)? = film.runtime.value(of: "data") { data["timestamp"]?.asDouble } else { nil } }
+        func time() -> Double? { if case let .record(data)? = page.slotValue("data") { data["timestamp"]?.asDouble } else { nil } }
         func sample(_ t: Double, _ state: MediaPlayerPlaybackStatus = .playing, seek: Int = 0, rate: Double = 1, volume: Float = 1) -> Double? {
             playback.setStatus(MediaPlayerStatus(generationTimestamp: 100 + t, duration: 10, dimensions: .zero, timestamp: t, baseRate: rate, volume: volume, seekId: seek, status: state))
             return time()

@@ -93,19 +93,19 @@ public class SVideoView: LoomHostView {
     }
 
     func trackControlsMouse(_ event: PlatformInputEvent) -> Bool {
-        let loomView = videoPlayback?.screen?.loomView
+        let page = videoPlayback?.screen?.platformView
         switch event.kind {
         case .mouseDown:
             controlsMouseTracking = false
-            guard event.hostWindow === window, event.hostWindow.map({ !LoomModals.has(in: $0) }) == true, videoPlayback?.isPipMode == false, loomView != nil, containsControls(at: event.locationInWindow) else { return false }
+            guard event.hostWindow === window, event.hostWindow.map({ !LoomModals.has(in: $0) }) == true, videoPlayback?.isPipMode == false, page != nil, containsControls(at: event.locationInWindow) else { return false }
             controlsMouseTracking = true
         case .mouseDragged, .mouseUp:
-            guard controlsMouseTracking, event.kind == .mouseUp || loomView != nil else { return false }
+            guard controlsMouseTracking, event.kind == .mouseUp || page != nil else { return false }
             controlsMouseTracking = event.kind == .mouseDragged
         default:
             return false
         }
-        loomView?.deliver(event)
+        page?.deliver(event)
         return true
     }
 
