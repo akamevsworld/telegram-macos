@@ -110,7 +110,7 @@ final class NewsReadingChannel {
         if version != followed.version {
             let kept = attached && goal != nil ? (motion.placed ?? scroll.scrollOffset.y) + shift - followed.shift : scroll.scrollOffset.y
             motion.listMoved(to: kept)
-            setList(view, scroll: scroll, to: kept)
+            if abs(kept - scroll.scrollOffset.y) > 0.5 { setList(view, scroll: scroll, to: kept) }
         }
         (followed.version, followed.shift) = (version, shift)
         guard goal != followed.goal, ProcessInfo.processInfo.systemUptime >= relay.jumpsUntil else { return }
