@@ -4,7 +4,7 @@ import LoomCore
 
 final class LoomCancelButtonStateTests: XCTestCase {
     private func document(_ meta: LoomRecord, creator: Bool = false) -> Document {
-        Document(title: "", state: [StateSlot(name: "isCreator", initial: .bool(creator)), StateSlot(name: "cancelKey", initial: .string("Modal.Cancel"))], nodes: [], meta: meta)
+        Document(title: "", state: [StateSlot(name: "isCreator", initial: .bool(creator)), StateSlot(name: "cancelKey", initial: .string("Modal.Cancel"))], meta: meta)
     }
 
     func testWithoutAStateSlotTheMetaTitleIsUsed() {

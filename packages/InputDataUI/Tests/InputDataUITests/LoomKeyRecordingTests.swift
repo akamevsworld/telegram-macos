@@ -6,7 +6,7 @@ import LoomUI
 
 final class LoomKeyRecordingTests: XCTestCase {
     private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-    private let source = LoomScreenSource.binary(Document(nodes: [Node(kind: .text)]).encoded())
+    private let source = LoomScreenSource.binary(Document().encoded())
     private final class Notice: LoomScreenModal { override var redirectMouseAfterClosing: Bool { true }; override var handleAllEvents: Bool { get { false } set {} } }
     override class func setUp() { UITestBootstrap.install() }
 

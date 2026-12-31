@@ -62,7 +62,7 @@ extension ChatHistoryMediaModeTests {
 
     private func withModelTiles(_ context: MediaModeTestContext, _ files: ModelFiles = .init(), _ body: () throws -> Void) rethrows {
         context.fetchManager = files
-        LoomNativeSlots.register("model.preview.bubble") { (_: Void) in LoomViewSlot(LoomView(document: Document(nodes: [Node(kind: .group)])), owner: ModelTile()) }
+        LoomNativeSlots.register("model.preview.bubble") { (_: Void) in LoomViewSlot(LoomView(document: Document()), owner: ModelTile()) }
         defer {
             ModelTile.all = []
             LoomNativeSlots.register("model.preview.bubble") { (_: Void) -> LoomViewSlot? in nil }
@@ -260,7 +260,7 @@ extension ChatHistoryMediaModeTests {
     func testEachRowOfAMessageShowsTheModelOfItsOwnFile() throws {
         try cardContext { context, peer, interaction in
             try withModelTiles(context) {
-                let root = LoomView(document: Document(nodes: [Node(kind: .group)]), rendersInitially: false), rows = ChatLoomDrawnRows(textOffset: 0, options: .init(families: .all)), size = CGSize(width: 320, height: 240)
+                let root = LoomView(document: Document(), rendersInitially: false), rows = ChatLoomDrawnRows(textOffset: 0, options: .init(families: .all)), size = CGSize(width: 320, height: 240)
                 ChatLoomDrawnAudioLive.install(on: root, owner: rows, context: context)
                 let live = try XCTUnwrap(ChatLoomDrawnAudioLive.live(for: rows)), names = ["ring.stl", "cup.stl"], owners = [NSObject(), NSObject()]
                 let items = try names.enumerated().map { try modelRow(modelMessage($1, file: 131 + Int64($0), peer: peer), interaction) }
