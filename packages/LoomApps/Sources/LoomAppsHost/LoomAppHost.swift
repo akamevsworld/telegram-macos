@@ -5,6 +5,9 @@ import LoomCore
 import PlatformServices
 
 public final class LoomAppHost {
+    static let notice = Bundle.module.url(forResource: "apps.notice", withExtension: "loomb", subdirectory: "Loom")
+        .flatMap { try? Document(data: Data(contentsOf: $0), limits: .bundled) } ?? Document()
+
     private let channel: LoomAppChannel
     let headless: Bool
     private let bridge: LoomAppHostBridge
@@ -139,20 +142,11 @@ public final class LoomAppHost {
         let text = String(message.prefix(512))
         noticeText = text
         noticeView?.removeFromSuperview()
-        let document = Document(
-            nodes: [
-                Node(kind: .text, props: [
-                    Prop(.text, .constant(.string(text))),
-                    Prop(.fontSize, .constant(.double(12))),
-                    Prop(.foreground, .constant(.string("#ff3b30"))),
-                ])
-            ],
-            root: 0
-        )
         let context = LoomUIContext(theme: dark ? .dark : .light, localize: { $0 })
         let field = LoomView(
-            document: document,
+            document: Self.notice,
             context: context,
+            initialState: ["message": .string(text)],
             frame: CGRect(x: 12, y: 12, width: size.width - 24, height: 64),
             trust: .app
         )

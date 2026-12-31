@@ -1,0 +1,3 @@
+state message = ""
+
+TintedLabel(text: message, font: 12, ink: "#ff3b30").id("message")
