@@ -299,7 +299,6 @@ final class NewsFeedHost: LoomScreenLibrary, LoomAppDataHost {
         case let .newsHomeSearchResponder(responder): actions.searchResponder?(responder)
         case .newsHomeOpenSettings: openSettings?()
         case let .newsHomeJumpToPost(identity): jumpToPost?(identity)
-        case .newsHomeChannelsReplaced: reading?.channelsReplaced()
         case .newsHomeRevealReading: reading?.revealReading()
         default: feeds.perform(request)
         }
