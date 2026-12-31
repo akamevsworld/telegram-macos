@@ -1007,7 +1007,6 @@ final class NewsReaderController {
         let modelTravel = modelFinal - currentScroll
         let jumpDuration = view.value(of: "jumpDuration")?.asDouble ?? 0
         let animates = jumpDuration > 0 && view.value(of: "reduceMotion")?.isTruthy == false && abs(modelTravel) > 0.5
-        if animates { feed.holdAvatarsWithRows(until: ProcessInfo.processInfo.systemUptime + jumpDuration) }
         let laidTop = feed.laidOutTop(index: targetIndex)
         let targetTop = laidTop ?? modelTop
         let finalScroll = finalOffset(top: targetTop)

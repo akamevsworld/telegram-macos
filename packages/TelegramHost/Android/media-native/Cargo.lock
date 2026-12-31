@@ -1203,10 +1203,6 @@ name = "telegram-neural-motion"
 version = "0.1.0"
 
 [[package]]
-name = "telegram-news-avatars"
-version = "0.1.0"
-
-[[package]]
 name = "telegram-news-changes"
 version = "0.1.0"
 dependencies = [
@@ -1387,7 +1383,6 @@ dependencies = [
  "telegram-models",
  "telegram-music-beats",
  "telegram-neural-motion",
- "telegram-news-avatars",
  "telegram-news-changes",
  "telegram-news-reader-plan",
  "telegram-page-tables",

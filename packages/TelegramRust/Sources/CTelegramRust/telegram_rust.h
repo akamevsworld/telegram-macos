@@ -432,10 +432,6 @@ TELEGRAM_RUST_ANSWER(telegram_subject_cutout_read);
 TELEGRAM_RUST_ANSWER(telegram_subject_cutout_cut);
 TELEGRAM_RUST_FILL(telegram_subject_cutout_cancel);
 
-TELEGRAM_RUST_RAW_ANSWER(telegram_news_avatars_open);
-TELEGRAM_RUST_RAW_FILL(telegram_news_avatars_rebuild);
-TELEGRAM_RUST_RAW_FILL(telegram_news_avatars_scroll);
-TELEGRAM_RUST_RAW_FILL(telegram_news_avatars_suspend);
 TELEGRAM_RUST_RAW_FILL(telegram_news_changes);
 TELEGRAM_RUST_RAW_ANSWER(telegram_text_reveal_open);
 TELEGRAM_RUST_RAW_ANSWER(telegram_reveal_plan);

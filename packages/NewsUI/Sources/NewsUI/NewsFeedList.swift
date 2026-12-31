@@ -47,7 +47,6 @@ final class NewsFeedList {
 
     private var keys: Value = .list([])
     private var publish: ((Value) -> Void)?
-    private lazy var sticky = NewsStickyAvatarCoordinator(rows: rows)
     private var insets = NSEdgeInsets()
     private var scrollListeners: [() -> Void] = []
     private var rangeListeners: [() -> Void] = []
@@ -59,10 +58,6 @@ final class NewsFeedList {
     private var liveStarted: [() -> Void] = []
     private var liveEnded: [() -> Void] = []
     private var publishedWidth: CGFloat = 0
-    private var heldDocumentOffset: CGFloat?
-    private var avatarsRigid = false
-    private var avatarsRigidGeneration = 0
-    private var placedViewportTop: CGFloat?
     private var shiftingProgrammatically = false
     private var placementWatchUntil: CFTimeInterval = 0
     private var republishPending = false
@@ -104,7 +99,6 @@ final class NewsFeedList {
         self.surface = surface
         rows.scrolled = { [weak self] in self?.didScroll() }
         rows.republish = { [weak self] in self?.republishRows() }
-        rows.galleryMoved = { [weak self] in self?.refreshStickyAvatars() }
     }
 
     deinit {
@@ -139,7 +133,6 @@ final class NewsFeedList {
     var allItems: [NewsRow] { layout.items }
     var documentSize: NSSize { NSSize(width: frame.width, height: layout.totalHeight) }
     var count: Int { layout.items.count }
-    private var listFrame: NewsListFrame { NewsListFrame(height: frame.height, topInset: insets.top, bottomInset: insets.bottom) }
     private var currentVelocity: CGFloat { speed.velocity(at: PlatformClock.now) }
 
     var frame: NSRect {
@@ -161,7 +154,7 @@ final class NewsFeedList {
             guard newValue.top != insets.top || newValue.bottom != insets.bottom else { return }
             insets = newValue
             insetsChanged?()
-            if !updateFillingRows(), syncStickyAvatars() { view?.updateNow() }
+            updateFillingRows()
         }
     }
 
@@ -171,13 +164,6 @@ final class NewsFeedList {
         if onlyIfChanged, updated == keys { return false }
         keys = updated
         if traced { NewsFeedTrace.section("publish") { publish?(keys) } } else { publish?(keys) }
-        return true
-    }
-
-    @discardableResult
-    private func publishRefreshedAvatars(_ ids: Set<AnyHashable>) -> Bool {
-        guard !ids.isEmpty, let refreshed = NewsFeedTrace.section("avatars", { rows.refreshAvatars(ids) }) else { return false }
-        publishKeys(refreshed)
         return true
     }
 
@@ -194,11 +180,6 @@ final class NewsFeedList {
     private func clearParkedState() {
         parked = NewsParkedUpdates()
         republishPending = false
-    }
-
-    private func placedRow(key: Int) -> (item: NewsRow, top: CGFloat, bottom: CGFloat)? {
-        guard let item = rows.row(forKey: key), let top = layout.top(stableId: item.stableId) else { return nil }
-        return (item, top, top + item.height)
     }
 
     func setDormant(_ dormant: Bool) {
@@ -221,7 +202,7 @@ final class NewsFeedList {
         let taken = rows.snapshot()
         let anchor = view.scrollPosition(of: scroll)
         let top = anchor.flatMap { $0.key.asInt }.flatMap { rows.row(forKey: $0) }?.feedPost?.identity
-        return NewsFeedListSnapshot(records: taken.records, avatars: sticky.overlayValue, retained: taken.retained, keyMap: taken.keyMap, nextKey: taken.nextKey, anchor: anchor, scrollOffset: scroll.scrollOffset.y, topIdentity: top)
+        return NewsFeedListSnapshot(records: taken.records, retained: taken.retained, keyMap: taken.keyMap, nextKey: taken.nextKey, anchor: anchor, scrollOffset: scroll.scrollOffset.y, topIdentity: top)
     }
 
     func unload(retaining retained: [Int: NewsRow]) {
@@ -233,11 +214,8 @@ final class NewsFeedList {
         keys = .list([])
         lastRange = NSMakeRange(NSNotFound, 0)
         lastOffset = 0
-        heldDocumentOffset = nil
-        placedViewportTop = nil
         speed = NewsScrollSpeed()
         publishedWidth = 0
-        sticky.reset()
         rows.unload(retaining: retained)
         isUnloaded = true
         clearRestoreState()
@@ -248,7 +226,6 @@ final class NewsFeedList {
         isUnloaded = false
         guard let snapshot else { return }
         rows.restore(snapshot)
-        sticky.reset(overlay: snapshot.avatars)
         restoreAnchor = snapshot.anchor
         restoreOffset = snapshot.scrollOffset
         isRestoring = true
@@ -292,14 +269,10 @@ final class NewsFeedList {
         let started = ProcessInfo.processInfo.systemUptime
         NewsFeedTrace.section("republish") {
             recomputeOffsets()
-            let rowsChanged = applyRows()
-            let stickyChanged = NewsFeedTrace.section("sticky") { syncStickyAvatars() }
-            if rowsChanged || stickyChanged { NewsViewUpdates.shared.request(view) }
+            if applyRows() { NewsViewUpdates.shared.request(view) }
         }
         pacing.republished(from: started, to: ProcessInfo.processInfo.systemUptime)
     }
-
-    private var layoutDocumentY: CGFloat { heldDocumentOffset ?? documentOffset.y }
 
     private func applyRows() -> Bool {
         if isParked {
@@ -313,43 +286,6 @@ final class NewsFeedList {
         return publishKeys(records, onlyIfChanged: true)
     }
 
-    @discardableResult
-    private func syncStickyAvatars() -> Bool {
-        syncOffsetsIfNeeded()
-        let change = placeStickyAvatars(rebuildsOverlay: true)
-        return publishRefreshedAvatars(change.changedRowIds) || change.overlay
-    }
-
-    func holdAvatarsWithRows(until time: CFTimeInterval) {
-        avatarsRigid = true
-        avatarsRigidGeneration += 1
-        let generation = avatarsRigidGeneration
-        publishRefreshedAvatars(sticky.suspend())
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, time - ProcessInfo.processInfo.systemUptime)) { [weak self] in
-            self?.releaseAvatars(generation)
-        }
-    }
-
-    private func releaseAvatars(_ generation: Int) {
-        guard avatarsRigid, generation == avatarsRigidGeneration else { return }
-        avatarsRigid = false
-        recomputeOffsets()
-        let change = placeStickyAvatars(rebuildsOverlay: true)
-        publishRefreshedAvatars(change.changedRowIds)
-        if change.any {
-            withoutLayerActions { view?.updateNow() }
-        }
-    }
-
-    private func placeStickyAvatars(rebuildsOverlay: Bool = false) -> NewsStickyAvatarCoordinator.Change {
-        if isRestoring || isUnloaded || avatarsRigid || headersOnly {
-            return NewsStickyAvatarCoordinator.Change(rows: false, overlay: false)
-        }
-        let viewportTop = layoutDocumentY + insets.top
-        placedViewportTop = viewportTop
-        return sticky.update(items: allItems, revision: layout.revision, itemById: { [weak self] id in self?.item(stableId: id) }, viewportTop: viewportTop, viewportInset: insets.top, viewportHeight: frame.height, rebuildsOverlay: rebuildsOverlay)
-    }
-
     private func watchPlacement() {
         placementWatchUntil = ProcessInfo.processInfo.systemUptime + Self.placementWatchDuration
         placementTimer.scheduleIfIdle(after: Self.placementWatchInterval)
@@ -360,16 +296,7 @@ final class NewsFeedList {
         correctHeightDrift()
         if documentOffset.y != lastOffset {
             didScroll()
-        } else if let placed = placedViewportTop, abs(documentOffset.y + insets.top - placed) > 0.5 {
-            refreshStickyAvatars()
         }
-    }
-
-    private func refreshStickyAvatars() {
-        let change = placeStickyAvatars()
-        guard change.any else { return }
-        publishRefreshedAvatars(change.changedRowIds)
-        NewsViewUpdates.shared.request(view)
     }
 
     func playLens(stableIds: [AnyHashable], delay: Double, stagger: Double, landing: Bool = false) {
@@ -403,7 +330,6 @@ final class NewsFeedList {
         return { [weak self] in self?.publish = nil }
     }
 
-    func subscribeAvatars(update: @escaping (Value) -> Void) -> () -> Void { sticky.subscribe(update: update) }
     func item(at index: Int) -> NewsRow? { allItems.indices.contains(index) ? allItems[index] : nil }
     func item(stableId: AnyHashable) -> NewsRow? { layout.item(stableId: stableId) }
     var shimmer: NewsShimmerRowItem? { item(stableId: NewsEntry.loadingStableId) as? NewsShimmerRowItem }
@@ -510,11 +436,6 @@ final class NewsFeedList {
         return anchor
     }
 
-    private func heldOffset(_ anchor: LoomView.LoomScrollPosition) -> CGFloat? {
-        guard let row = anchor.key.asInt.flatMap(placedRow) else { return nil }
-        return layout.documentOffset(showing: row.top, at: anchor.offset, in: listFrame)
-    }
-
     private func releaseIfPlaced(_ anchor: LoomView.LoomScrollPosition) {
         guard let view, let held = feedScroll else { return }
         let key = anchor.key.asInt
@@ -525,19 +446,11 @@ final class NewsFeedList {
         }
     }
 
-    @discardableResult
-    private func syncStickyAvatars(holding anchor: LoomView.LoomScrollPosition?) -> Bool {
-        heldDocumentOffset = anchor.flatMap(heldOffset)
-        defer { heldDocumentOffset = nil }
-        return syncStickyAvatars()
-    }
-
     private func finishLayoutPass(anchor: LoomView.LoomScrollPosition?, afterMerge: Bool) {
         if documentOffset.y != lastOffset {
             didScroll()
-        } else {
-            if afterMerge { lastRange = visibleRows() }
-            if anchor != nil { refreshStickyAvatars() }
+        } else if afterMerge {
+            lastRange = visibleRows()
         }
         watchPlacement()
     }
@@ -689,7 +602,6 @@ final class NewsFeedList {
         publishedWidth = frame.width
         recomputeOffsets()
         publishKeys(records, onlyIfChanged: headersOnly)
-        NewsFeedTrace.section("sticky") { syncStickyAvatars(holding: anchor) }
         let layoutStarted = ProcessInfo.processInfo.systemUptime
         if restoresPosts { NewsFeedTrace.log("\(scrollId) merge restores a hidden post: no appear fade") }
         NewsFeedTrace.section("layout") { view?.updateNow(quietAppears: restoresPosts) }
@@ -727,7 +639,6 @@ final class NewsFeedList {
         publishedWidth = frame.width
         recomputeOffsets()
         publishKeys(records)
-        NewsFeedTrace.section("sticky") { syncStickyAvatars(holding: position) }
         if let position { view.anchorNextUpdate(position, in: scroll) }
         shiftingProgrammatically = true
         NewsFeedTrace.section("layout") { view.updateNow(movingRows: NewsMorphMotion.modeDuration) }
@@ -761,7 +672,6 @@ final class NewsFeedList {
         recomputeOffsets()
         guard remeasure, hasSkeleton || publishedWidth != frame.width else { return false }
         _ = applyRows()
-        syncStickyAvatars()
         return true
     }
 
@@ -788,8 +698,7 @@ final class NewsFeedList {
     func remeasureOffscreenRows() {
         let anchor = holdScrollPosition()
         updateFillingRows(remeasure: false)
-        let rowsChanged = applyRows()
-        if syncStickyAvatars(holding: anchor) || rowsChanged || anchor != nil { view?.updateNow() }
+        if applyRows() || anchor != nil { view?.updateNow() }
         if let anchor { releaseIfPlaced(anchor) }
         finishLayoutPass(anchor: anchor, afterMerge: false)
     }
@@ -866,7 +775,6 @@ final class NewsFeedList {
             return
         }
         syncOffsetsIfNeeded()
-        refreshStickyAvatars()
         observeLiveScroll()
         scrollListeners.forEach { $0() }
         let range = visibleRows()

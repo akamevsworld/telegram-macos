@@ -880,10 +880,6 @@ name = "telegram-news-anchors"
 version = "0.1.0"
 
 [[package]]
-name = "telegram-news-avatars"
-version = "0.1.0"
-
-[[package]]
 name = "telegram-news-changes"
 version = "0.1.0"
 dependencies = [
@@ -1139,7 +1135,6 @@ dependencies = [
  "telegram-morph-plan",
  "telegram-music-beats",
  "telegram-neural-motion",
- "telegram-news-avatars",
  "telegram-news-changes",
  "telegram-news-reader-plan",
  "telegram-page-tables",

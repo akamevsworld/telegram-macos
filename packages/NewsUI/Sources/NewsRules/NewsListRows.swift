@@ -113,10 +113,4 @@ package struct NewsListRows {
     }
 
     private func resizes(_ change: (Int, NewsRow)) -> Bool { abs(items[change.0].height - change.1.height) > 0.5 }
-
-    private func scrollLimit(in frame: NewsListFrame) -> CGFloat { max(0, frame.topInset + totalHeight + frame.bottomInset - frame.height) }
-
-    package func documentOffset(showing top: CGFloat, at screenTop: CGFloat, in frame: NewsListFrame) -> CGFloat {
-        min(max(top - screenTop, -frame.topInset), scrollLimit(in: frame) - frame.topInset)
-    }
 }

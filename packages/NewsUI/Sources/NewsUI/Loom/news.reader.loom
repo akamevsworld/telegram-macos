@@ -44,13 +44,11 @@ state searchStatus = "idle"
 state requestedQuery = ""
 state readerMatches = nil from newsHome.readerMatches(requestedQuery)
 state rows = [] from newsList.rows(0)
-state avatars = [] from newsList.avatars(0)
 state chrome = newsEmptyChrome from newsList.chrome(0)
 state pill = newsEmptyPill from newsList.pill(0)
 state edge = newsEmptyEdge from newsList.edge(0)
 state refresh = newsEmptyRefresh from newsList.refresh(0)
 state rows1 = [] from newsList.rows(1)
-state avatars1 = [] from newsList.avatars(1)
 state chrome1 = newsEmptyChrome from newsList.chrome(1)
 state pill1 = newsEmptyPill from newsList.pill(1)
 state edge1 = newsEmptyEdge from newsList.edge(1)
@@ -270,8 +268,8 @@ on newsDrag(key, phase, progress, velocity, translation) {
     }
 }
 
-component ReaderFeedPage(tab, rows, avatars, chrome, edge, refresh, pill) {
-    NewsFeedPage(joining: joiningPost, tab: tab, rows: rows, avatars: avatars, chrome: chrome, edge: edge, refresh: refresh, pill: pill, hidden: false, gone: false, fade: 0, pinch: 1, pinchAnimation: 0, anchorY: 0.5, inset: contentInset, hover: barHover, drag: drag, now: now, language: appLocale.language)
+component ReaderFeedPage(tab, rows, chrome, edge, refresh, pill) {
+    NewsFeedPage(joining: joiningPost, tab: tab, rows: rows, chrome: chrome, edge: edge, refresh: refresh, pill: pill, hidden: false, gone: false, fade: 0, pinch: 1, pinchAnimation: 0, anchorY: 0.5, inset: contentInset, hover: barHover, drag: drag, now: now, language: appLocale.language)
         .offset(x: pageShift(tab) + swipeX).animation(duration: sliding ? slideDuration : 0, curve: cubicBezier(0.2, 0.9, 0.3, 1))
         .zIndex(shownPage == tab ? 1 : 0).disabled(shownPage != tab).id("readerPage\(tab)")
 }
@@ -306,8 +304,8 @@ ZStack(alignment: .top) {
         ZStack(alignment: .top) {
             Surface(role: .card, shape: .card).fillWidth().fillHeight()
             NewsReaderPages {
-                ReaderFeedPage(tab: 0, rows: rows, avatars: avatars, chrome: chrome, edge: edge, refresh: refresh, pill: pill)
-                ReaderFeedPage(tab: 1, rows: rows1, avatars: avatars1, chrome: chrome1, edge: edge1, refresh: refresh1, pill: pill1)
+                ReaderFeedPage(tab: 0, rows: rows, chrome: chrome, edge: edge, refresh: refresh, pill: pill)
+                ReaderFeedPage(tab: 1, rows: rows1, chrome: chrome1, edge: edge1, refresh: refresh1, pill: pill1)
             }.fillWidth().fillHeight().geometry($cardSize)
                 .onSwipeDrag(leading: true, trailing: true) { emit("tabSwipe", phase, progress, velocity, translation) }
                 .id("readerPages")

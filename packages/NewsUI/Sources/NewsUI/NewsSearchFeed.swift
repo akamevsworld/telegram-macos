@@ -19,7 +19,6 @@ final class NewsSearchFeed {
     private var keys: Value = .list([])
     private var publish: ((Value) -> Void)?
     private var currentItems: [NewsRow] = []
-    private lazy var sticky = NewsStickyAvatarCoordinator(rows: rows)
 
     var posts: [NewsPost] {
         currentItems.compactMap { ($0 as? NewsPostRowItem)?.post }
@@ -38,13 +37,8 @@ final class NewsSearchFeed {
             self?.republish()
         }
         rows.scrolled = { [weak self] in
-            guard let self else { return }
-            self.refreshStickyAvatars()
-            guard self.tracksReading else { return }
+            guard let self, self.tracksReading else { return }
             self.track(active: true, activity: true)
-        }
-        rows.galleryMoved = { [weak self] in
-            self?.refreshStickyAvatars()
         }
         let signal = newsSearchItems(results: results.get(), presentation: presentation.get(), initialSize: self.size) { entry, size in
             entry.row(arguments, initialSize: size)
@@ -54,7 +48,6 @@ final class NewsSearchFeed {
             self.currentItems = update.items
             self.keys = .list(self.rows.update(update.items, width: self.size.with { $0.width }))
             self.publish?(self.keys)
-            self.syncStickyAvatars()
             if update.scrollsToTop {
                 self.rows.scrollToTop()
             }
@@ -72,8 +65,7 @@ final class NewsSearchFeed {
     }
 
     private func republish() {
-        let rowsChanged = applyRows()
-        if syncStickyAvatars() || rowsChanged {
+        if applyRows() {
             rows.view?.updateNow()
         }
     }
@@ -84,33 +76,6 @@ final class NewsSearchFeed {
         keys = updated
         publish?(keys)
         return true
-    }
-
-    private func placeStickyAvatars(rebuildsOverlay: Bool = false) -> NewsStickyAvatarCoordinator.Change? {
-        guard let view = rows.view, let scroll = view.scrollElement(id: rows.scrollId) else { return nil }
-        return sticky.update(items: currentItems, viewportTop: scroll.scrollOffset.y, viewportInset: 0, viewportHeight: scroll.frame.height, rebuildsOverlay: rebuildsOverlay)
-    }
-
-    @discardableResult
-    private func syncStickyAvatars() -> Bool {
-        guard let change = placeStickyAvatars(rebuildsOverlay: true) else { return false }
-        var changed = change.overlay
-        if change.rows, applyRows() {
-            changed = true
-        }
-        return changed
-    }
-
-    private func refreshStickyAvatars() {
-        guard let change = placeStickyAvatars(), change.any else { return }
-        if change.rows {
-            _ = applyRows()
-        }
-        rows.view?.updateNow()
-    }
-
-    func subscribeAvatars(update: @escaping (Value) -> Void) -> () -> Void {
-        return sticky.subscribe(update: update)
     }
 
     func subscribe(view: LoomView?, update: @escaping (Value) -> Void) -> () -> Void {

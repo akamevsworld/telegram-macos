@@ -674,3 +674,31 @@ test "search puts a backdrop over the channel list it hides" {
     set(searchShown: true)
     expect(element("searchBackdrop").frame == element("searchPanel").frame)
 }
+
+test "posts of one channel share an avatar in the search results" {
+    set(width: 600, height: 800, searchShown: true)
+    set(searchRows: [
+        ["key": 1, "kind": "post", "avatar": "peer:a", "name": "A", "mode": "expanded", "height": 200, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 2, "kind": "post", "avatar": "peer:a", "name": "A", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 3, "kind": "post", "avatar": "peer:b", "name": "B", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 4, "kind": "post", "avatar": "peer:b", "name": "B", "mode": "expanded", "height": 1200, "x": ["nameH": 18, "columnW": 526]]
+    ], searchStatus: "posts")
+    scroll(to: 0, id: "posts")
+    expect(element("news_post_avatar_1").frame.y == element("posts").frame.y + 12)
+    scroll(to: 1, id: "posts")
+    expect(element("news_post_avatar_1").frame.y == element("posts").frame.y + 12)
+    scroll(to: 250, id: "posts")
+    expect(element("news_post_avatar_1").frame.y == element("posts").frame.y + 12)
+    expect(element("news_post_avatar_3").frame.y == element("posts").frame.y + 262)
+    scroll(to: 440, id: "posts")
+    expect(element("news_post_avatar_1").frame.y == element("posts").frame.y + 12)
+    expect(element("news_post_avatar_3").frame.y == element("posts").frame.y + 72)
+    scroll(to: 470, id: "posts")
+    expect(element("news_post_avatar_1").frame.y == element("posts").frame.y - 18)
+    expect(element("news_post_avatar_3").frame.y == element("posts").frame.y + 42)
+    scroll(to: 499, id: "posts")
+    expect(element("news_post_avatar_1").frame.y == element("posts").frame.y - 47)
+    expect(element("news_post_avatar_3").frame.y == element("posts").frame.y + 13)
+    scroll(to: 600, id: "posts")
+    expect(element("news_post_avatar_3").frame.y == element("posts").frame.y + 12)
+}

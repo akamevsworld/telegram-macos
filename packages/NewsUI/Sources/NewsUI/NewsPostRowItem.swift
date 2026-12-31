@@ -200,7 +200,6 @@ final class NewsPostRowItem: NewsRow {
     }
 
     var expandedLayout: NewsExpandedPostLayout? { measure?.expandedLayout }
-    var galleryBand: (top: CGFloat, height: CGFloat) { expandedLayout.map { ($0.galleryY, $0.gallerySize.height) } ?? (0, 0) }
     var isExpanded: Bool { post.displayMode == .expanded }
     var isReader: Bool { isExpanded && post.locksDisplayMode }
 

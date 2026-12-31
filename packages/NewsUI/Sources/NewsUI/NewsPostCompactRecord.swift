@@ -75,7 +75,6 @@ struct NewsPostRowState: Equatable {
     var firstTileVisible = true
     var fresh: NewsPostFresh?
     var cascade: NewsPostCascade?
-    var avatar = NewsStickyAvatars.RowAvatar.own
     var quiet = false
     var files: [Int: Double] = [:]
 }
@@ -223,8 +222,6 @@ extension NewsPostRowItem {
         fields["actions"] = actionsValue(layout)
         fields["body"] = drawnBodyValue(layout, texts: texts) ?? layout.body.map { slotValue(source: "news-body:\(key)", mount: $0.mountKey(recommendation: post.recommendation(for: post.message.id), surface: post.surface), frame: layout.bodyFrame) } ?? .null
         fields["preview"] = drawnPreviewValue(layout, texts: texts) ?? .null
-        fields["avatarMode"] = .string(state.avatar.mode.rawValue)
-        fields["avatarX"] = .double(Double(state.avatar.x))
         fields["bar"] = isReader ? .record(LoomRecord(["burst": state.burst?.value ?? .null, "motion": .bool(!NewsMorphMotion.reducesMotion)])) : .null
         fields["reactions"] = layout.reactions.map { reactionsValue($0.chips, y: layout.reactionsY, state: state) } ?? .null
         return .record(LoomRecord(fields))

@@ -470,7 +470,15 @@ component NewsPostFileLine(row, gray) {
     }.frame(height: 20)
 }
 
-component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en") {
+component NewsPostAvatar(row) {
+    ZStack(alignment: .topLeading) {
+        Picture(name: row.avatar).frame(width: 36, height: 36)
+            .matchedGeometry("news_avatar_\(row.key)").animation(newsMorphFor(row))
+            .accessibility(row.name, role: "button").onTap { emit("newsPeer", row.key) }.id("news_post_avatar_\(row.key)")
+    }.frame(width: 36, height: 36)
+}
+
+component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en", avatar = false) {
     let morph = newsMorphFor(row)
     let fade = newsFadeTransition(row)
     let lift = newsLiftTransition(row)
@@ -574,14 +582,8 @@ component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en"
             if x.actions != nil {
                 NewsPostActionRow(row: row, x: x, a: x.actions).animation(morph)
             }
-            if x.avatarMode != "hidden" {
-                ZStack(alignment: .topLeading) {
-                    Picture(name: row.avatar).frame(width: 36, height: 36)
-                        .matchedGeometry("news_avatar_\(row.key)").animation(morph)
-                        .accessibility(row.name, role: "button").onTap { emit("newsPeer", row.key) }.id("news_post_avatar_\(row.key)")
-                }.frame(width: 36, height: 36).margin(leading: 6, top: 9)
-                    .offset(x: x.avatarX, y: x.avatarMode == "end" ? row.height - 60 : 0)
-                    .id("news_post_avatar_slot_\(row.key)")
+            if avatar {
+                NewsPostAvatar(row: row).margin(leading: 6, top: 9).id("news_post_avatar_slot_\(row.key)")
             }
         }
             .opacity(max(0, 1 - hiding / 0.55) * (dislikeBurst ? 0.6 : 1))
@@ -668,12 +670,12 @@ component NewsPostRow(pending, row, hover = -1, drag = nil, now = 0, language = 
         .busy(pending).id("news_row_\(row.key)")
 }
 
-component NewsFeedEntry(joining, row, hover = -1, drag = nil, now = 0, language = "en") {
+component NewsFeedEntry(joining, row, hover = -1, drag = nil, now = 0, language = "en", lift = 0) {
     let post = row.mode != nil ? row : app.rowData(row.key, row.rev ?? 0)
     if post != nil {
-        NewsPostRow(pending: joining == row.key, row: post, hover: hover, drag: drag, now: now, language: language)
+        NewsPostRow(pending: joining == row.key, row: post, hover: hover, drag: drag, now: now, language: language).margin(top: -lift)
     } else {
-        ZStack {}.frame(height: row.height).fillWidth().id("news_row_\(row.key)")
+        ZStack {}.frame(height: row.height).fillWidth().margin(top: -lift).id("news_row_\(row.key)")
     }
 }
 
@@ -683,16 +685,20 @@ component NewsPinchLayer(pinch, pinchAnimation, anchorY, pinchId) {
     }.fillWidth().fillHeight().scale(pinch).anchor(x: 0.5, y: anchorY).animation(duration: pinchAnimation, curve: "easeOut").id(pinchId)
 }
 
-component NewsStickyAvatars(avatars, inset = 0) {
+func newsRunPeer(row) = row != nil && (row.expanded == true || row.mode == "expanded") ? row.avatar : nil
+
+func newsRunStarts(rows, i) = newsRunPeer(rows[i]) != (i == 0 ? nil : newsRunPeer(rows[i - 1]))
+
+func newsRunLift(rows, i) = newsRunStarts(rows, i) && newsRunPeer(rows[i]) != nil ? 60 : 0
+
+component NewsRunAvatar(row) {
     ZStack(alignment: .topLeading) {
-        for a in avatars key a.key {
-            ZStack(alignment: .topLeading) {
-                Picture(name: a.avatar).frame(width: 36, height: 36)
-                    .matchedGeometry("news_avatar_\(a.match)").animation(newsMorphFor(a))
-                    .accessibility(a.name, role: "button").onTap { newsList.openPeer(a.key) }.id("news_sticky_avatar_\(a.key)")
-            }.frame(width: 36, height: 36).margin(leading: 14 + inset, top: a.y).offset(x: a.x)
+        if newsRunPeer(row) != nil {
+            NewsPostAvatar(row: row).margin(leading: 14, top: 12)
         }
-    }.fillWidth().fillHeight()
+    }.fillWidth().frame(height: newsRunPeer(row) != nil ? 60 : 0).zIndex(1)
+        .opacity(row.fading ? 0 : 1)
+        .keyframes(opacity: row.fadeAt > 0 ? [1, 0] : [], duration: newsPostMotionFor(row).fade, since: row.fadeAt, curve: "easeOut")
 }
 
 component NewsSearchEmptyState(status, query, duckId, statusId, descId, showRetry = false) {

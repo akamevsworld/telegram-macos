@@ -81,8 +81,6 @@ final class NewsFeedRows {
     var quietRows = Set<AnyHashable>()
     var headersOnly = false
     var republish: (() -> Void)?
-    var galleryMoved: (() -> Void)?
-    var avatarPlan: [AnyHashable: NewsStickyAvatars.RowAvatar] = [:]
     var accountMedia: LoomNativeControlFactory?
 
     private(set) var modeSwitches = 0
@@ -268,6 +266,10 @@ final class NewsFeedRows {
         fields["rev"] = .int(revision)
         fields["kind"] = .string("post")
         fields["height"] = .double(Double(post.height))
+        fields["expanded"] = .bool(post.isExpanded)
+        fields["morphing"] = .bool(rowState[key]?.look?.state.morphing == true)
+        fields["fading"] = .bool(post.feedback?.fading == true)
+        fields["fadeAt"] = .double(rowState[key]?.postTimes?.fade ?? 0)
         fields["avatar"] = .string(LoomPeerAvatars.name(post.post.peer.id))
         return .record(LoomRecord(fields))
     }
@@ -285,26 +287,6 @@ final class NewsFeedRows {
             publishedIndex = Dictionary(order.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
         }
         self.order = order
-    }
-
-    func refreshAvatars(_ stableIds: Set<AnyHashable>) -> [Value]? {
-        guard !stableIds.isEmpty else { return nil }
-        var nextRelease: Double?
-        var changed = false
-        lock.lock()
-        let now = PlatformClock.now
-        for id in stableIds {
-            guard let key = keys[id], let post = items[key] as? NewsPostRowItem, let index = publishedIndex[key], index < published.count else { continue }
-            let revision = rowState[key]?.revision
-            revise(key: key, post: post, now: now, nextRelease: &nextRelease)
-            guard rowState[key]?.revision != revision else { continue }
-            published[index] = postRow(key: key, post: post, reusing: post)
-            changed = true
-        }
-        let result = changed ? published : nil
-        lock.unlock()
-        if let nextRelease { scheduleRelease(at: nextRelease) }
-        return result
     }
 
     static func peerDropTarget(in view: LoomView, atWindowPoint point: NSPoint, rows: (Int) -> NewsFeedRows?) -> (message: EngineRawMessage, chat: EngineRawPeer, rect: NSRect)? {
@@ -444,7 +426,6 @@ final class NewsFeedRows {
         state.switches = modeSwitches
         state.firstTileVisible = firstTileVisible
         state.cascade = activeCascade(key: key, now: now, nextRelease: &nextRelease)
-        state.avatar = avatarPlan[post.stableId] ?? .own
         state.quiet = quietRows.contains(post.stableId)
         return state
     }
@@ -754,28 +735,6 @@ final class NewsFeedRows {
         return .record(["key": .int(key), "kind": .string("none")])
     }
 
-    func isMorphing(_ stableId: AnyHashable) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return keys[stableId].flatMap { rowState[$0]?.morphUntil }.map { $0 > PlatformClock.now } ?? false
-    }
-
-    func stickyAvatarRecord(for item: NewsPostRowItem, owner: NewsPostRowItem, x: CGFloat, y: CGFloat) -> Value? {
-        guard let itemKey = key(of: item), let ownerKey = key(of: owner) else { return nil }
-        lock.lock()
-        let morphing = rowState[ownerKey]?.morphUntil.map { $0 > PlatformClock.now } ?? false
-        lock.unlock()
-        var fields: [String: Value] = [:]
-        fields["key"] = .int(itemKey)
-        fields["match"] = .int(ownerKey)
-        fields["avatar"] = .string(LoomPeerAvatars.name(item.post.peer.id))
-        fields["name"] = .string(item.nameText)
-        fields["x"] = .double(Double(x))
-        fields["y"] = .double(Double(y))
-        fields["morphing"] = .bool(morphing)
-        return .record(LoomRecord(fields))
-    }
-
     func key(of item: NewsRow) -> Int? {
         lock.lock()
         defer { lock.unlock() }
@@ -800,7 +759,6 @@ final class NewsFeedRows {
         published = []
         publishedIndex = [:]
         order = []
-        avatarPlan = [:]
         lock.unlock()
         images.retain(rows: Set(retained.keys), scope: scope)
     }
@@ -923,7 +881,6 @@ final class NewsFeedRows {
             if id.hasPrefix("news_gallery_"), let key = Int(id.dropFirst(13)), let item = self.postItem(key) {
                 item.galleryOffset = element.scrollOffset.x
                 item.arguments.recordReadActivity()
-                self.galleryMoved?()
             } else if id == self.scrollId {
                 self.releaseRows()
                 self.scrolled?()

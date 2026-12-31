@@ -105,7 +105,6 @@ telegram-duck-wire = { path = "../duck-wire" }
 telegram-png-pixels = { path = "../png-pixels" }
 telegram-png-writer = { path = "../png-writer" }
 telegram-subject-cutout = { path = "../subject-cutout" }
-telegram-news-avatars = { path = "../news-avatars" }
 telegram-news-changes = { path = "../news-changes" }
 video-captions = { path = "../video-captions" }
 telegram-screen-updates = { path = "../screen-updates" }

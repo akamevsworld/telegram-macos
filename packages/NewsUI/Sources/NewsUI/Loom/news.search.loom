@@ -2,17 +2,17 @@ import "./news.post.loom"
 
 func searchResultStatus(postCount) = postCount == nil ? "failed" : (postCount == 0 ? "empty" : "posts")
 
-component NewsSearchPanel(joining, rows, avatars, status, query, bottomInset, pinch, pinchAnimation, anchorY, now = 0, sidebar = false, language = "en") {
+component NewsSearchPanel(joining, rows, status, query, bottomInset, pinch, pinchAnimation, anchorY, now = 0, sidebar = false, language = "en") {
     Surface(role: .card) {
         NewsPinchLayer(pinch: pinch, pinchAnimation: pinchAnimation, anchorY: anchorY, pinchId: "news_search_pinch") {
             ScrollView {
                 List(spacing: 0) {
-                    for row in rows key row.key {
-                        NewsFeedEntry(joining: joining, row: row, now: now, language: language)
+                    for row, i in rows key row.key {
+                        if newsRunStarts(rows, i) { NewsRunAvatar(row: row).sticky() }
+                        NewsFeedEntry(joining: joining, row: row, now: now, language: language, lift: newsRunLift(rows, i))
                     }
                 }.padding(bottom: bottomInset).fillWidth()
             }.fillWidth().fillHeight().id("posts")
-            NewsStickyAvatars(avatars: avatars)
             if sidebar && status == "empty" {
                 ZStack {
                     Label(text: l10n("News.SearchController.NoPosts"), role: .secondary).textAlign(.center).id("status")

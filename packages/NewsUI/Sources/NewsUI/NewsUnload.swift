@@ -15,7 +15,6 @@ enum NewsUnload {
 
 struct NewsFeedListSnapshot {
     let records: [Value]
-    let avatars: Value
     let retained: [Int: NewsRow]
     let keyMap: [AnyHashable: Int]
     let nextKey: Int

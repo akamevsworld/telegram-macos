@@ -191,9 +191,7 @@ public final class NewsHomeFeeds: LoomRowDataSource {
             let view = call.origin as? LoomView
             installHeightHint(view)
             return page(tab)?.feed.subscribe(view: view, update: update) ?? {}
-        case let .newsListAvatars(tab): return page(tab)?.feed.subscribeAvatars(update: update) ?? {}
         case let .newsSearchRows(session): return searchSubscription(session, update) { $0.subscribe(view: call.origin as? LoomView, update: update) }
-        case let .newsSearchAvatars(session): return searchSubscription(session, update) { $0.subscribeAvatars(update: update) }
         case let .newsSearchResults(request, limit, delay):
             guard let query = request?["query"]?.asString, !query.isEmpty, let attempt = request?["attempt"]?.asInt,
                   let limit = Int32(exactly: limit), limit > 0, delay >= 0, delay.isFinite else { return {} }

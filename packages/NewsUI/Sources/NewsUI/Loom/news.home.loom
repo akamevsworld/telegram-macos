@@ -87,16 +87,13 @@ state chrome0 = newsEmptyChrome from newsList.chrome(0)
 state edge0 = newsEmptyEdge from newsList.edge(0)
 state refresh0 = newsEmptyRefresh from newsList.refresh(0)
 state rows0 = [] from newsList.rows(0)
-state avatars0 = [] from newsList.avatars(0)
 state pill1 = newsEmptyPill from newsList.pill(1)
 state chrome1 = newsEmptyChrome from newsList.chrome(1)
 state edge1 = newsEmptyEdge from newsList.edge(1)
 state refresh1 = newsEmptyRefresh from newsList.refresh(1)
 state rows1 = [] from newsList.rows(1)
-state avatars1 = [] from newsList.avatars(1)
 state searchSession = 0
 state searchRows = [] from newsSearch.rows(searchSession)
-state searchAvatars = [] from newsSearch.avatars(searchSession)
 state searchTerm = ""
 state searchAttempt = 0
 state searchRequest = nil
@@ -693,7 +690,6 @@ on searchClosed() {
     if !searchShown {
         searchSession = 0
         searchRows = []
-        searchAvatars = []
         searchStatus = "idle"
     }
 }
@@ -897,8 +893,8 @@ func selectFeedTab(value) {
     newsHome.selectTab(value)
 }
 
-component HomeFeedPage(tab, rows, avatars, chrome, edge, refresh, pill) {
-    NewsFeedPage(joining: joiningPost, tab: tab, rows: rows, avatars: avatars, chrome: chrome, edge: edge, refresh: refresh, pill: pill, hidden: searchShown, gone: pagesGone, fade: pageFade, pinch: pinchPage == tab ? pinch : 1, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(headerHeight, height, bottomInset), now: clockNow(), language: appLocale.language)
+component HomeFeedPage(tab, rows, chrome, edge, refresh, pill) {
+    NewsFeedPage(joining: joiningPost, tab: tab, rows: rows, chrome: chrome, edge: edge, refresh: refresh, pill: pill, hidden: searchShown, gone: pagesGone, fade: pageFade, pinch: pinchPage == tab ? pinch : 1, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(headerHeight, height, bottomInset), now: clockNow(), language: appLocale.language)
         .frame(width: width, height: height).id("page\(tab)")
 }
 
@@ -946,8 +942,8 @@ ZStack(alignment: .topLeading) {
     NewsFeedClip(modern: modernChrome, square: fillsScreen) {
         if deferred < 3 && !wideList() {
         Pager(selection: page) {
-            HomeFeedPage(tab: 0, rows: rows0, avatars: avatars0, chrome: chrome0, edge: edge0, refresh: refresh0, pill: pill0)
-            HomeFeedPage(tab: 1, rows: rows1, avatars: avatars1, chrome: chrome1, edge: edge1, refresh: refresh1, pill: pill1)
+            HomeFeedPage(tab: 0, rows: rows0, chrome: chrome0, edge: edge0, refresh: refresh0, pill: pill0)
+            HomeFeedPage(tab: 1, rows: rows1, chrome: chrome1, edge: edge1, refresh: refresh1, pill: pill1)
         }.frame(width: width, height: height).id("pager").disabled(searching || searchShown)
             .onChange { selectFeedTab(newValue) }
             .onPage { pos = position }
@@ -993,7 +989,7 @@ ZStack(alignment: .topLeading) {
     }
     if searchShown {
         ZStack {}.fillWidth().fillHeight().margin(top: searchTop).onTap {}.accessibility(role: "none").id("searchBackdrop")
-        NewsSearchPanel(joining: joiningPost, rows: searchRows, avatars: searchAvatars, status: searchStatus, query: searchTerm, bottomInset: bottomInset, pinch: pinch, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(0, max(0, height - searchTop), bottomInset), now: clockNow(), sidebar: standalone, language: appLocale.language)
+        NewsSearchPanel(joining: joiningPost, rows: searchRows, status: searchStatus, query: searchTerm, bottomInset: bottomInset, pinch: pinch, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(0, max(0, height - searchTop), bottomInset), now: clockNow(), sidebar: standalone, language: appLocale.language)
             .frame(width: width, height: max(0, height - searchTop)).margin(top: searchTop)
             .keyframes(y: searchAnimated ? [15, 0] : [], duration: 0.4, curve: cubicBezier(0.2, 0.9, 0.3, 1))
             .transition(searchAnimated ? "softGrow@1.05|softShrink@1.05" : "").animation(duration: 0.4).id("searchPanel")

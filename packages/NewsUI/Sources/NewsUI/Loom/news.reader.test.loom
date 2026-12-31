@@ -717,3 +717,125 @@ test "clearing the reader search cancels a pending retry" {
     expectCall("newsHome.readerMatches", args: ["mars"], count: 1)
     expectCall("newsHome.search", args: [""], count: 1)
 }
+
+test "posts of one channel share an avatar that stays under the header until the run ends" {
+    set(chrome: ["top": 40, "bottom": 0, "blur": false, "jump": nil, "fades": [], "offset": 0], rows: [
+        ["key": 1, "kind": "post", "avatar": "peer:a", "name": "A", "mode": "expanded", "height": 200, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 2, "kind": "post", "avatar": "peer:a", "name": "A", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 3, "kind": "post", "avatar": "peer:b", "name": "B", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 4, "kind": "post", "avatar": "peer:b", "name": "B", "mode": "expanded", "height": 200, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 5, "kind": "empty", "height": 90, "textHeight": 20, "message": ["text": "Gap", "minimum": 90, "inset": 0]],
+        ["key": 6, "kind": "post", "avatar": "peer:b", "name": "B", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 7, "kind": "post", "avatar": "peer:c", "name": "C", "mode": "expanded", "height": 1500, "x": ["nameH": 18, "columnW": 526]]
+    ])
+    scroll(to: 0, id: "feed0")
+    expect(element("news_post_avatar_1").frame.y == element("feed0").frame.y + 52)
+    expect(element("news_post_avatar_3").frame.y == element("feed0").frame.y + 552)
+    scroll(to: 1, id: "feed0")
+    expect(element("news_post_avatar_1").frame.y == element("feed0").frame.y + 52)
+    expect(element("news_post_avatar_3").frame.y == element("feed0").frame.y + 551)
+    scroll(to: 250, id: "feed0")
+    expect(element("news_post_avatar_1").frame.y == element("feed0").frame.y + 52)
+    expect(element("news_post_avatar_3").frame.y == element("feed0").frame.y + 302)
+    scroll(to: 440, id: "feed0")
+    expect(element("news_post_avatar_1").frame.y == element("feed0").frame.y + 52)
+    expect(element("news_post_avatar_3").frame.y == element("feed0").frame.y + 112)
+    scroll(to: 441, id: "feed0")
+    expect(element("news_post_avatar_1").frame.y == element("feed0").frame.y + 51)
+    expect(element("news_post_avatar_3").frame.y == element("feed0").frame.y + 111)
+    scroll(to: 470, id: "feed0")
+    expect(element("news_post_avatar_1").frame.y == element("feed0").frame.y + 22)
+    expect(element("news_post_avatar_3").frame.y == element("feed0").frame.y + 82)
+    scroll(to: 499, id: "feed0")
+    expect(element("news_post_avatar_1").frame.y == element("feed0").frame.y - 7)
+    expect(element("news_post_avatar_3").frame.y == element("feed0").frame.y + 53)
+    scroll(to: 500, id: "feed0")
+    expect(element("news_post_avatar_3").frame.y == element("feed0").frame.y + 52)
+    scroll(to: 940, id: "feed0")
+    expect(element("news_post_avatar_3").frame.y == element("feed0").frame.y + 52)
+    expect(element("news_post_avatar_6").frame.y == element("feed0").frame.y + 202)
+    expect(element("news_post_avatar_7").frame.y == element("feed0").frame.y + 502)
+    scroll(to: 970, id: "feed0")
+    expect(element("news_post_avatar_3").frame.y == element("feed0").frame.y + 22)
+    expect(element("news_post_avatar_6").frame.y == element("feed0").frame.y + 172)
+    expect(element("news_post_avatar_7").frame.y == element("feed0").frame.y + 472)
+    scroll(to: 1000, id: "feed0")
+    expect(element("news_post_avatar_6").frame.y == element("feed0").frame.y + 142)
+    expect(element("news_post_avatar_7").frame.y == element("feed0").frame.y + 442)
+    scroll(to: 1090, id: "feed0")
+    expect(element("news_post_avatar_6").frame.y == element("feed0").frame.y + 52)
+    expect(element("news_post_avatar_7").frame.y == element("feed0").frame.y + 352)
+    scroll(to: 1390, id: "feed0")
+    expect(element("news_post_avatar_7").frame.y == element("feed0").frame.y + 52)
+    scroll(to: 1400, id: "feed0")
+    expect(element("news_post_avatar_7").frame.y == element("feed0").frame.y + 52)
+}
+
+test "only the first post of a run has an avatar and the height of the posts stays" {
+    set(rows: [
+        ["key": 1, "kind": "post", "avatar": "peer:a", "name": "A", "mode": "expanded", "height": 200, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 2, "kind": "post", "avatar": "peer:a", "name": "A", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 3, "kind": "post", "avatar": "peer:b", "name": "B", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 4, "kind": "post", "avatar": "peer:b", "name": "B", "mode": "expanded", "height": 200, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 5, "kind": "empty", "height": 90, "textHeight": 20, "message": ["text": "Gap", "minimum": 90, "inset": 0]],
+        ["key": 6, "kind": "post", "avatar": "peer:b", "name": "B", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 7, "kind": "post", "avatar": "peer:c", "name": "C", "mode": "expanded", "height": 1500, "x": ["nameH": 18, "columnW": 526]]
+    ])
+    expect(element("news_post_avatar_1").exists)
+    expect(!element("news_post_avatar_2").exists)
+    expect(element("news_post_avatar_3").exists)
+    expect(!element("news_post_avatar_4").exists)
+    expect(!element("news_post_avatar_5").exists)
+    expect(element("news_row_1").frame.y == element("feed0").frame.y)
+    expect(element("news_row_2").frame.y == element("feed0").frame.y + 200)
+    expect(element("news_row_3").frame.y == element("feed0").frame.y + 500)
+    scroll(to: 900, id: "feed0")
+    expect(element("news_post_avatar_6").exists)
+    expect(element("news_row_5").frame.y == element("feed0").frame.y + 100)
+    expect(element("news_row_6").frame.y == element("feed0").frame.y + 190)
+    expect(element("news_row_7").frame.y == element("feed0").frame.y + 490)
+}
+
+test "a pinned avatar opens its channel and leaves the rest of its line to the post" {
+    set(rows: [
+        ["key": 1, "kind": "post", "avatar": "peer:a", "name": "A", "mode": "expanded", "height": 200, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 2, "kind": "post", "avatar": "peer:a", "name": "A", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 3, "kind": "post", "avatar": "peer:b", "name": "B", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 4, "kind": "post", "avatar": "peer:b", "name": "B", "mode": "expanded", "height": 200, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 5, "kind": "empty", "height": 90, "textHeight": 20, "message": ["text": "Gap", "minimum": 90, "inset": 0]],
+        ["key": 6, "kind": "post", "avatar": "peer:b", "name": "B", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 7, "kind": "post", "avatar": "peer:c", "name": "C", "mode": "expanded", "height": 1500, "x": ["nameH": 18, "columnW": 526]]
+    ])
+    tap("news_row_1", x: 300, y: 20)
+    expectCall("newsList.open", args: [1], count: 1)
+    tap("news_post_avatar_1")
+    expectCall("newsList.openPeer", args: [1], count: 1)
+    scroll(to: 250, id: "feed0")
+    tap("news_row_2", x: 300, y: 70)
+    expectCall("newsList.open", args: [2], count: 1)
+    tap("news_post_avatar_1")
+    expectCall("newsList.openPeer", args: [1], count: 2)
+    expectCall("newsList.open", count: 2)
+}
+
+test "a new post above the run takes the avatar and a compact feed pins none" {
+    set(rows: [
+        ["key": 1, "kind": "post", "avatar": "peer:a", "name": "A", "mode": "expanded", "height": 200, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 2, "kind": "post", "avatar": "peer:a", "name": "A", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 3, "kind": "post", "avatar": "peer:b", "name": "B", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 4, "kind": "post", "avatar": "peer:b", "name": "B", "mode": "expanded", "height": 200, "x": ["nameH": 18, "columnW": 526]]
+    ])
+    set(rows: [
+        ["key": 9, "kind": "post", "avatar": "peer:a", "name": "A", "mode": "expanded", "height": 100, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 1, "kind": "post", "avatar": "peer:a", "name": "A", "mode": "expanded", "height": 200, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 2, "kind": "post", "avatar": "peer:a", "name": "A", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 3, "kind": "post", "avatar": "peer:b", "name": "B", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 4, "kind": "post", "avatar": "peer:b", "name": "B", "mode": "expanded", "height": 200, "x": ["nameH": 18, "columnW": 526]]
+    ])
+    expect(element("news_post_avatar_9").frame.y == element("feed0").frame.y + 12)
+    expect(!element("news_post_avatar_1").exists)
+    expect(element("news_row_1").frame.y == element("feed0").frame.y + 100)
+    set(rows: [["key": 1, "kind": "post", "avatar": "peer:a", "name": "A", "height": 80], ["key": 2, "kind": "post", "avatar": "peer:a", "name": "A", "height": 80]])
+    expect(!element("news_post_avatar_1").exists)
+    expect(element("news_row_2").frame.y == element("feed0").frame.y + 80)
+}

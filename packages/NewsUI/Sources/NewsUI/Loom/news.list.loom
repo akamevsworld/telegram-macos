@@ -17,7 +17,7 @@ component NewsFeedback(row, drag = nil, now = 0, language = "en") {
     let done = row.phase == "done"
     let undoing = row.cardMatch != nil && !done && drag != nil && drag.key == row.key && drag.progress > 0 ? min(1, drag.progress / 0.2) : 0
     if row.post != nil && undoing > 0 {
-        NewsPostExpanded(row: row.post, drag: ["key": row.post.key, "progress": -0.2 * (1 - undoing)], now: now, language: language)
+        NewsPostExpanded(row: row.post, drag: ["key": row.post.key, "progress": -0.2 * (1 - undoing)], now: now, language: language, avatar: true)
             .onSwipeDrag(leading: true, trailing: false) { emit("newsPanelDrag", row.key, phase, progress, velocity, translation) }
             .id("news_feedback_restore_\(row.key)")
     } else {
@@ -143,13 +143,14 @@ component NewsInterests(row) {
     }
 }
 
-component NewsFeedScroll(joining, tab, rows, avatars, chrome, inset = 0, hover = -1, drag = nil, now = 0, language = "en") {
+component NewsFeedScroll(joining, tab, rows, chrome, inset = 0, hover = -1, drag = nil, now = 0, language = "en") {
     let jumpOffset = chrome.jump.active ? newsJumpDistance(chrome.jump) : 0
     let jumpAnim = newsJumpAnimation(chrome.jump.active)
     ZStack(alignment: .topLeading) {
         ScrollView {
             List(spacing: 0) {
-                for row in rows key row.key {
+                for row, i in rows key row.key {
+                    if newsRunStarts(rows, i) { NewsRunAvatar(row: row).sticky() }
                     if row.kind == "empty" {
                         let message = row.message
                         if message.illustration != nil {
@@ -183,21 +184,20 @@ component NewsFeedScroll(joining, tab, rows, avatars, chrome, inset = 0, hover =
                     } else if row.kind == "shimmer" {
                         NewsSkeleton(s: row.skeleton).id("news_row_\(row.key)")
                     } else {
-                        NewsFeedEntry(joining: joining, row: row, hover: hover, drag: drag, now: now, language: language)
+                        NewsFeedEntry(joining: joining, row: row, hover: hover, drag: drag, now: now, language: language, lift: newsRunLift(rows, i))
                     }
                 }
             }.fillWidth().padding(horizontal: inset)
         }.fillWidth().fillHeight().contentInsets(top: chrome.top, bottom: chrome.bottom).scrollerInsets(top: chrome.top, bottom: chrome.bottom).id("feed\(tab)")
             .offset(y: jumpOffset).animation(jumpAnim)
-        NewsStickyAvatars(avatars: avatars, inset: inset).offset(y: jumpOffset).animation(jumpAnim)
     }.fillWidth().fillHeight()
 }
 
-component NewsFeedPage(joining, tab, rows, avatars, chrome, edge, refresh, pill, hidden, gone, fade, pinch, pinchAnimation, anchorY, inset = 0, hover = -1, drag = nil, now = 0, language = "en") {
+component NewsFeedPage(joining, tab, rows, chrome, edge, refresh, pill, hidden, gone, fade, pinch, pinchAnimation, anchorY, inset = 0, hover = -1, drag = nil, now = 0, language = "en") {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             NewsPinchLayer(pinch: pinch, pinchAnimation: pinchAnimation, anchorY: anchorY, pinchId: "news_pinch\(tab)") {
-                NewsFeedScroll(joining: joining, tab: tab, rows: rows, avatars: avatars, chrome: chrome, inset: inset, hover: hover, drag: drag, now: now, language: language)
+                NewsFeedScroll(joining: joining, tab: tab, rows: rows, chrome: chrome, inset: inset, hover: hover, drag: drag, now: now, language: language)
             }
         }.fillWidth().fillHeight().opacity(hidden ? 0 : 1).animation(fade).id("news_page_content\(tab)")
         NewsListChrome(tab: tab, chrome: chrome, edge: edge, refresh: refresh, pill: pill, hidden: hidden, gone: gone, fade: fade, pinch: pinch, pinchAnimation: pinchAnimation, anchorY: anchorY)

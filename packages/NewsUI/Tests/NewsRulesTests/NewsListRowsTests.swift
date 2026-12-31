@@ -38,8 +38,6 @@ func newsName(_ scroll: NewsFeedScroll) -> String {
 }
 
 final class NewsListRowsTests: XCTestCase {
-    private let frame = NewsListFrame(height: 400, topInset: 100, bottomInset: 20)
-
     func testARowReportsItsInitialWidthUntilItIsMeasured() {
         let row = NewsRow(NSSize(width: 320, height: 480), stableId: "row")
         XCTAssertEqual([row.width, row.height], [320, 0])
@@ -157,11 +155,5 @@ final class NewsListRowsTests: XCTestCase {
         XCTAssertEqual([3, 4].map { rows.touches(resized($0, 90), shown: NSRange(location: 1, length: 4)) }, [false, false])
         XCTAssertTrue(rows.touches(resized(2, 90), shown: NSRange(location: 1, length: 2)))
         XCTAssertFalse(rows.touches(.change(deleted: [0]), shown: NSRange(location: NSNotFound, length: 0)))
-    }
-
-    func testAHeldRowStaysInsideTheScrollLimits() {
-        let rows = NewsListRows.placed([300, 300, 300])
-        XCTAssertEqual([(300, 150), (0, 150), (600, 0), (0.1, 0)].map { rows.documentOffset(showing: $0.0, at: $0.1, in: frame) }, [150, -100, 520, 0.1])
-        XCTAssertEqual(NewsListRows.placed([50]).documentOffset(showing: 40, at: 0, in: frame), -100)
     }
 }

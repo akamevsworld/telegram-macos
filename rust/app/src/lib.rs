@@ -104,7 +104,6 @@ mod currency_format;
 mod duck_wire;
 mod emoji_glyphs;
 mod menu_icons;
-mod news_avatars;
 mod news_changes;
 mod news_reader_plan;
 mod message_preview;
