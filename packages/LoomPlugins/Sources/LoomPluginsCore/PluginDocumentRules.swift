@@ -88,4 +88,5 @@ package enum LoomPluginDocumentRules {
                 throw LoomPluginError.denied("Declare a chatListBadge extension to call plugin.setBadge")
             }
         }
-    }}
+    }
+}

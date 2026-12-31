@@ -47,6 +47,15 @@ final class PluginOverlayTests: PluginOverlayTestCase {
         XCTAssertNotNil(refusal("state context = [:]\nZStack { Text(\"a\") }.physics()"))
         XCTAssertTrue(LoomPluginRuntime.allowedViews.contains("Scene3D"))
         XCTAssertTrue(LoomPluginRuntime.allowedViews.contains("Particles"), "pages and panels get one-shot particles")
+
+        let painted = ".background(\"#ff8800\").gradient(colors: [\"#ff8800\", \"#0088ff\"], angle: 0).shadow(8).border(\"#ff0000\", 2)"
+        let session = try harness("state context = [:]\nZStack { Rect()\(painted).id(\"part\") }\(painted).id(\"root\")").1.open(.overlay(.screen("audio.profileplayer")))
+        let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 200, height: 100)))
+        for theme in [LoomTheme.light, .dark] {
+            view.update(theme: session.uiContext(theme: theme))
+            let styles = try ["part", "root"].map { try XCTUnwrap(view.element(id: $0)).style }
+            XCTAssertEqual(styles.map { [$0.background != nil, $0.gradient != .null, $0.shadow > 0, $0.borderWidth > 0, $0.borderColor != nil] }, [true, false].map { Array(repeating: $0, count: 5) })
+        }
     }
 
     #if canImport(AppKit)

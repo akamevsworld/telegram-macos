@@ -68,7 +68,7 @@ extension PlatformTextEditor {
 
 struct EditHistory {
     let editor: LoomTypesetEditor
-    var canUndo: Bool { editor.allowsAction("undo:") == true }
+    var canUndo: Bool { editor.validation("undo:").allowed == true }
     func undo() { _ = editor.performCommand("undo:") }
     func redo() { _ = editor.performCommand("redo:") }
 
