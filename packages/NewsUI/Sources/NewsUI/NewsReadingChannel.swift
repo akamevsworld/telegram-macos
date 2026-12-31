@@ -28,7 +28,7 @@ final class NewsReadingChannel {
     private let motionFrames = DisplayTicker(beforeTick: NewsViewUpdates.joinRunLoopCommit)
     private var userInputUntil: TimeInterval = 0
     private var updatingHome = false
-    private var followed: (version: Int?, goal: Double?)
+    private var followed: (version: Int?, goal: CGFloat?)
     private var homeUpdatesHeld = 0
 
     var tracker: NewsViewedTracker? {
@@ -106,11 +106,12 @@ final class NewsReadingChannel {
 
     private func followHome() {
         guard let view, view.window != nil, let scroll = channelsScroll(in: view) else { return }
-        let version = view.value(of: "channelsVersion")?.asInt, goal = view.value(of: "readingGoal")?.asDouble
-        guard version != followed.version || goal != followed.goal else { return }
+        let version = view.value(of: "channelsVersion")?.asInt, goal = followOffset(view)
         if version != followed.version { motion.listMoved(to: scroll.scrollOffset.y) }
-        followed = (version, goal)
-        if attached, let target = followOffset(view, scroll: scroll) { trackChannels(view, scroll: scroll, to: target) }
+        followed.version = version
+        guard goal != followed.goal, ProcessInfo.processInfo.systemUptime >= relay.jumpsUntil else { return }
+        followed.goal = goal
+        if attached, let goal { trackChannels(view, scroll: scroll, to: goal) }
     }
 
     func willSwitchTab(to tab: Int) {
@@ -136,7 +137,7 @@ final class NewsReadingChannel {
             updatingHome = true
             send(reading)
             updatingHome = false
-            if let scroll = channelsScroll(in: view), let target = followOffset(view, scroll: scroll) {
+            if let scroll = channelsScroll(in: view), let target = followOffset(view) {
                 moveChannels(view, scroll: scroll, to: target, duration: NewsReadingRelay.jumpDuration)
             }
         } else if sends {
@@ -155,7 +156,7 @@ final class NewsReadingChannel {
         guard tabs.isPending, let view, view.window != nil, let scroll = channelsScroll(in: view) else { return }
         let tab = view.value(of: "page")?.asInt ?? 0
         guard !tabs.waits(on: tab) else { return }
-        guard scroll.frame.height > 0, latestReading != nil, let target = followOffset(view, scroll: scroll) else {
+        guard scroll.frame.height > 0, latestReading != nil, let target = followOffset(view) else {
             if scroll.frame.height > 0, let saved = tabs.savedOffset(on: tab), abs(scroll.scrollOffset.y - saved) > 0.25 {
                 moveChannels(view, scroll: scroll, to: saved, duration: 0)
             }
@@ -187,10 +188,7 @@ final class NewsReadingChannel {
         return body()
     }
 
-    private func followOffset(_ view: LoomView, scroll: Element) -> CGFloat? {
-        guard let goal = view.value(of: "readingGoal")?.asDouble else { return nil }
-        return min(max(0, CGFloat(goal)), max(0, scroll.contentSize.height - scroll.frame.height))
-    }
+    private func followOffset(_ view: LoomView) -> CGFloat? { view.value(of: "readingGoal")?.asDouble.map { CGFloat($0) } }
 
     private func moveChannels(_ view: LoomView, scroll: Element, to target: CGFloat, duration: Double) {
         apply(motion.move(to: target, from: scroll.scrollOffset.y, height: scroll.frame.height, duration: NewsMorphMotion.reducesMotion ? 0 : duration, at: PlatformClock.now), view, scroll: scroll)
@@ -239,7 +237,7 @@ final class NewsReadingChannel {
             motion.stop()
             return false
         }
-        let (offset, runs) = motion.step(at: time, offset: scroll.scrollOffset.y, isAttached: attached) { followOffset(view, scroll: scroll) }
+        let (offset, runs) = motion.step(at: time, offset: scroll.scrollOffset.y, isAttached: attached) { followOffset(view) }
         if let offset { setList(view, scroll: scroll, to: offset) }
         return runs
     }
@@ -264,7 +262,7 @@ final class NewsReadingChannel {
     }
 
     func revealReading() {
-        guard let view, let scroll = channelsScroll(in: view), latestReading != nil, let target = followOffset(view, scroll: scroll) else { return }
+        guard let view, let scroll = channelsScroll(in: view), latestReading != nil, let target = followOffset(view) else { return }
         setAttached(true, "reveal")
         guard abs(target - scroll.scrollOffset.y) > 0.25 else { return }
         moveChannels(view, scroll: scroll, to: target, duration: Self.revealDuration)

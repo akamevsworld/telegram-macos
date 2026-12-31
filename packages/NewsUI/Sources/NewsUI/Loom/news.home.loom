@@ -180,7 +180,7 @@ func refreshChannels() {
         applyReading()
         return
     }
-    let keptTop = !readingDetached && count(channelsSignature) > 0 && channelsSignature[0] == page && !jumpLock && hasReadingPlace() ? pillTop() : nil
+    let keptTop = !readingDetached && count(channelsSignature) > 0 && channelsSignature[0] == page ? readingRowTop() : nil
     channelsSignature = signature
     let posts = currentPosts()
     let channels = runsOf(posts)
@@ -204,8 +204,9 @@ func refreshChannels() {
     let picked = filter(items, c => c.kind == "channel" && c.hasSelected)
     selectedChannel = count(picked) > 0 ? picked[0].avatar : nil
     applyReading()
-    if keptTop != nil && hasReadingPlace() && pillTop() != keptTop {
-        channelsOffset = channelsOffset + pillTop() - keptTop
+    let newTop = readingRowTop()
+    if keptTop != nil && newTop != nil && newTop != keptTop {
+        channelsOffset = channelsOffset + newTop - keptTop
         scroll.toOffset("channelsScroll", channelsOffset, false)
         updateReadingEdge()
     }
@@ -228,6 +229,11 @@ func runRowAt(r, o) = r >= 0 && r < count(channelList) && channelList[r].kind ==
 
 func runRow(o) = o < 0 || count(rowFirsts) != count(channelList) ? -1 : runRowAt(upperBound(rowFirsts, o, 0, count(rowFirsts)) - 1, o)
 
+func readingRowTop() {
+    let row = reading == nil || reading.identity == nil || (reading.page != nil && reading.page != page) ? -1 : runRow(indexOf(postIdentities, reading.identity))
+    return row < 0 ? nil : rowTop(row)
+}
+
 func hasReadingPlace() = reading != nil && reading.identity != nil && (reading.page == nil || reading.page == page) && postCount > 0 && readingOrdinal >= 0 && readingRow >= 0
 
 func readingPlace() {
@@ -241,8 +247,10 @@ func readingPlace() {
 
 func channelsShown() = height - searchTop - bottomInset
 
+func channelsRange() = max(0, listHeight + 12 - channelsShown())
+
 func updateReadingPlace() {
-    readingGoal = hasReadingPlace() && channelsShown() > 0 ? readingPlace() + 23 - channelsShown() * 0.4 : nil
+    readingGoal = hasReadingPlace() && channelsShown() > 0 ? clamp(readingPlace() + 23 - channelsShown() * 0.4, 0, channelsRange()) : nil
     updateReadingEdge()
 }
 

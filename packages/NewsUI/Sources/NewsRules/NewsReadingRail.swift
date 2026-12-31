@@ -58,7 +58,7 @@ package struct NewsReadingTabs {
 package struct NewsReadingRelay {
     package enum Follow { case none, jump, glide }
     package static let jumpDuration: Double = 0.25
-    private var jumpsUntil: TimeInterval = 0
+    package private(set) var jumpsUntil: TimeInterval = 0
     package var sent: NewsReading?
 
     package init() {}

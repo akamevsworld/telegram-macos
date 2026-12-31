@@ -676,12 +676,12 @@ test "search puts a backdrop over the channel list it hides" {
 }
 
 test "the reading place moves from one pill to the next while its posts are read" {
-    set(width: 330, height: 180, searchTop: 50, bottomInset: 30, postCount: 10, itemY: [0, 50, 100, 130], rowFirsts: [0, 3, 5, 5],
+    set(width: 330, height: 180, searchTop: 50, bottomInset: 30, postCount: 10, listHeight: 2000, itemY: [0, 50, 100, 130], rowFirsts: [0, 3, 5, 5],
         postIdentities: ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9"],
         channelList: [["kind": "channel", "key": "a", "first": 0, "last": 2], ["kind": "channel", "key": "b", "first": 3, "last": 3], ["kind": "header", "key": "h"], ["kind": "channel", "key": "c", "first": 5, "last": 8]])
     set(reading: ["identity": "p0", "fraction": 0])
     handle("change", args: ["reading"])
-    expect(readingOrdinal == 0 && pillTop() == 4 && readingPlace() == 4 && readingGoal == -13)
+    expect(readingOrdinal == 0 && pillTop() == 4 && readingPlace() == 4 && readingGoal == 0)
     set(reading: ["identity": "p1", "fraction": 0.5])
     handle("change", args: ["reading"])
     expect(readingOrdinal == 1 && pillTop() == 4 && readingPlace() == 29 && readingGoal == 12)
@@ -720,14 +720,14 @@ test "the reading place moves from one pill to the next while its posts are read
     expect(readingGoal == nil)
     set(reading: ["identity": "p0", "fraction": 0])
     handle("change", args: ["reading"])
-    expect(readingGoal == -13)
+    expect(readingGoal == 0)
     set(reading: nil)
     handle("change", args: ["reading"])
     expect(readingGoal == nil)
 }
 
 test "a post outside every run has no place and any post of a run finds it" {
-    set(width: 330, height: 180, searchTop: 50, bottomInset: 30, postCount: 10, itemY: [0, 50, 100, 130], rowFirsts: [0, 3, 5, 5],
+    set(width: 330, height: 180, searchTop: 50, bottomInset: 30, postCount: 10, listHeight: 2000, itemY: [0, 50, 100, 130], rowFirsts: [0, 3, 5, 5],
         postIdentities: ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9"],
         channelList: [["kind": "channel", "key": "a", "first": 0, "last": 2], ["kind": "channel", "key": "b", "first": 3, "last": 3], ["kind": "header", "key": "h"], ["kind": "channel", "key": "c", "first": 5, "last": 8]])
     set(reading: ["identity": "p0", "fraction": 0])
@@ -779,7 +779,7 @@ test "a post outside every run has no place and any post of a run finds it" {
 }
 
 test "a repeated post counts once and the last run ends with the last post" {
-    set(width: 330, height: 180, searchTop: 50, bottomInset: 30, postCount: 10, itemY: [0, 50, 130], rowFirsts: [0, 3, 5], postIdentities: ["a", nil, "b", "a", nil, "c"],
+    set(width: 330, height: 180, searchTop: 50, bottomInset: 30, postCount: 10, listHeight: 2000, itemY: [0, 50, 130], rowFirsts: [0, 3, 5], postIdentities: ["a", nil, "b", "a", nil, "c"],
         channelList: [["kind": "channel", "key": "a", "first": 0, "last": 2], ["kind": "channel", "key": "b", "first": 3, "last": 3], ["kind": "channel", "key": "c", "first": 5, "last": 8]])
     set(reading: ["identity": "a", "fraction": 0])
     handle("change", args: ["reading"])
@@ -803,12 +803,24 @@ test "a repeated post counts once and the last run ends with the last post" {
     expect(readingGoal == nil)
 }
 
-test "the list follows the reading place above its middle" {
-    set(width: 330, height: 600, searchTop: 50, bottomInset: 30, postCount: 10, itemY: [496], rowFirsts: [0], postIdentities: ["p0"],
+test "the list follows the reading place above its middle and stays inside its range" {
+    set(width: 330, height: 600, searchTop: 50, bottomInset: 30, postCount: 10, listHeight: 1908, itemY: [496], rowFirsts: [0], postIdentities: ["p0"],
         channelList: [["kind": "channel", "key": "a", "first": 0, "last": 9]], reading: ["identity": "p0", "fraction": 0])
     handle("change", args: ["reading"])
     expect(abs(readingGoal - 315) < 0.000001)
-    set(height: 81)
+    set(itemY: [0])
+    handle("change", args: ["reading"])
+    expect(readingGoal == 0)
+    set(itemY: [1896])
+    handle("change", args: ["reading"])
+    expect(readingGoal == 1400)
+    set(itemY: [496], listHeight: 708)
+    handle("change", args: ["reading"])
+    expect(readingGoal == 200)
+    set(listHeight: 208)
+    handle("change", args: ["reading"])
+    expect(readingGoal == 0)
+    set(listHeight: 1908, height: 81)
     handle("hostResized")
     expect(readingGoal != nil)
     set(height: 80)
@@ -823,7 +835,7 @@ test "the list follows the reading place above its middle" {
 }
 
 test "the edge of the reading row shows only while the list is detached and the row is out of sight" {
-    set(width: 330, height: 600, searchTop: 50, bottomInset: 30, postCount: 10, rowFirsts: [0], postIdentities: ["p0"], channelsOffset: 100, readingDetached: true,
+    set(width: 330, height: 600, searchTop: 50, bottomInset: 30, postCount: 10, listHeight: 2000, rowFirsts: [0], postIdentities: ["p0"], channelsOffset: 100, readingDetached: true,
         channelList: [["kind": "channel", "key": "a", "first": 0, "last": 9]], reading: ["identity": "p0", "fraction": 0])
     set(itemY: [72])
     handle("change", args: ["reading"])
@@ -875,4 +887,33 @@ test "the reading row stays where it is when the list is replaced" {
     handle("channelRowsSettled")
     expect(channelsOffset == 60 && pillTop() == 154)
     expectCall("scroll.toOffset", count: 3)
+}
+
+test "the range of the channel list is the one the list can scroll" {
+    set(width: 330, height: 190, searchTop: 90, data: ["mode": 0, "hasReader": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "p1", "avatar": "peer:1", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "p2", "avatar": "peer:2", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "p3", "avatar": "peer:3", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "p4", "avatar": "peer:4", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""]])
+    handle("change", args: ["data"])
+    scroll(to: 5000, id: "channelsScroll")
+    expect(channelsOffset > 0 && channelsOffset == channelsRange())
+    handle("insets", args: [40])
+    scroll(to: 5000, id: "channelsScroll")
+    expect(channelsOffset > 40 && channelsOffset == channelsRange())
+}
+
+test "the reading row stays where it is when the list is replaced during a jump" {
+    set(width: 330, height: 190, searchTop: 90, data: ["mode": 0, "hasReader": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "p1", "avatar": "peer:1", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "p2", "avatar": "peer:2", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "p3", "avatar": "peer:3", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "p4", "avatar": "peer:4", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""]])
+    handle("change", args: ["data"])
+    set(reading: ["identity": "p2", "avatar": "peer:2", "fraction": 0])
+    handle("change", args: ["reading"])
+    scroll(to: 60, id: "channelsScroll")
+    handle("channelPost", args: [2])
+    expect(jumpLock)
+    set(rows0: [["key": 5, "kind": "post", "identity": "p5", "avatar": "peer:5", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 1, "kind": "post", "identity": "p1", "avatar": "peer:1", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "p2", "avatar": "peer:2", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "p3", "avatar": "peer:3", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "p4", "avatar": "peer:4", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""]])
+    handle("channelRowsSettled")
+    expect(channelsOffset == 110)
+    set(reading: ["identity": "p3", "avatar": "peer:3", "fraction": 0, "jump": true])
+    handle("change", args: ["reading"])
+    expect(jumpLock && pillTop() == 154)
+    set(rows0: [["key": 5, "kind": "post", "identity": "p5", "avatar": "peer:5", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 1, "kind": "post", "identity": "p1", "avatar": "peer:1", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "p2", "avatar": "peer:2", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 6, "kind": "post", "identity": "p6", "avatar": "peer:6", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "p3", "avatar": "peer:3", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "p4", "avatar": "peer:4", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""]])
+    handle("channelRowsSettled")
+    expect(channelsOffset == 160 && pillTop() == 204)
 }
