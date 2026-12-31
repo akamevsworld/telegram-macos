@@ -277,7 +277,7 @@ final class NewsFeedHost: LoomScreenLibrary, LoomAppDataHost {
         switch request.fields {
         case .newsHomeState: return state.map { ($0 |> deliverOnMainQueue).start(next: update).dispose } ?? {}
         case .newsHomeReading: return reading?.observeReading(call: call, update: update) ?? {}
-        case .newsHomeReadingEdge: return reading?.observeReadingEdge(call: call, update: update) ?? {}
+        case .newsHomeReadingDetached: return reading?.observeDetached(call: call, update: update) ?? {}
         case .newsHomeViewedVersion: return viewed?.observe { update(.int($0)) } ?? {}
         case let .newsHomeReaderMatches(query): return readerMatches?(query, update) ?? {}
         default: return feeds.observe(request, call: call, update: update)
@@ -297,7 +297,6 @@ final class NewsFeedHost: LoomScreenLibrary, LoomAppDataHost {
         case .newsHomeOpenSettings: openSettings?()
         case let .newsHomeJumpToPost(identity): jumpToPost?(identity)
         case let .newsHomePrepareChannel(identity): prepareChannel?(identity)
-        case .newsHomeChannelsReplaced: reading?.channelsReplaced()
         case .newsHomeRevealReading: reading?.revealReading()
         default: feeds.perform(request)
         }

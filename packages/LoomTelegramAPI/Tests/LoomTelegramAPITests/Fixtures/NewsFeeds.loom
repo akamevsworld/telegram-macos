@@ -4,7 +4,7 @@ import newsSearch
 
 state home = nil from newsHome.state()
 state reading = nil from newsHome.reading()
-state edge = nil from newsHome.readingEdge()
+state detached = false from newsHome.readingDetached()
 state viewed = 0 from newsHome.viewedVersion()
 state matches = nil from newsHome.readerMatches("q")
 state rows = [] from newsList.rows(0)
@@ -33,7 +33,6 @@ on act() {
     newsHome.openSettings()
     newsHome.jumpToPost("p1")
     newsHome.prepareChannel("p1")
-    newsHome.channelsReplaced()
     newsHome.revealReading()
     newsList.open(7)
     newsList.openPeer(7)
