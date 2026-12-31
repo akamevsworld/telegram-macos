@@ -9,7 +9,7 @@ import ColorPalette
 
 final class LoomBackConfirmationTests: XCTestCase {
     private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-    private let source = LoomScreenSource.binary(Document(nodes: [Node(kind: .text)]).encoded())
+    private let source = LoomScreenSource.binary(Document().encoded())
     override class func setUp() { UITestBootstrap.install() }
     private func screen(_ name: String, events: @escaping (String) -> Void) throws -> LoomScreenController {
         let binary = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(name)
@@ -95,7 +95,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         func present(_ host: ModalPresentable) throws -> LoomDocumentModal {
             LoomScreens.present(host, for: window, style: LoomModalStyle(.alpha, animated: false), ordersFront: false); return try XCTUnwrap(host.modal)
         }
-        func page(_ meta: LoomRecord = [:]) throws -> LoomScreenModal { LoomScreenModal(try LoomScreenController(.binary(Document(nodes: [Node(kind: .text)], meta: meta).encoded()), environment: environment)) }
+        func page(_ meta: LoomRecord = [:]) throws -> LoomScreenModal { LoomScreenModal(try LoomScreenController(.binary(Document(meta: meta).encoded()), environment: environment)) }
         for meta: LoomRecord in [["fullScreen": .bool(true)], ["dim": .bool(false)]] {
             let modal = try present(page(meta)); XCTAssertFalse(controls.effectiveAppearance.loomIsDark, "\(meta)"); modal.dismiss()
         }
@@ -270,7 +270,7 @@ final class LoomBackConfirmationTests: XCTestCase {
     }
     func testScreenCanPassBackKeysThroughWithoutChangingOtherBackActions() throws {
         for pass in [false, true] {
-            let document = Document(nodes: [Node(kind: .text)], meta: pass ? ["backKeyPassThrough": .bool(true)] : [:])
+            let document = Document(meta: pass ? ["backKeyPassThrough": .bool(true)] : [:])
             let page = try LoomScreenController(.binary(document.encoded()), environment: environment)
             XCTAssertFalse(page.handlesBack)
             XCTAssertTrue(page.invokeNavigationBack())

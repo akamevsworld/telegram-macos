@@ -1,5 +1,5 @@
 import InputDataUI
-import LoomApp; import LoomCore
+import LoomApp; import LoomCompiler; import LoomCore
 import LoomTelegram
 import LoomUI
 import TelegramTheme
@@ -111,8 +111,7 @@ final class ImageCanvasCompactionTests: XCTestCase {
         let image = try canvasBitmap(80, 60)
         let screen = canvasFixture(image, [])
         func element(_ name: String) -> Element {
-            let node = Node(kind: .media, props: [Prop(.image, .constant(.string(name)))])
-            return LoomRustSession(document: Document(nodes: [node]), trust: .app).root
+            LoomRustSession(document: try! LoomCompiler.compile("state name = \"\"\nMedia(name)"), initialState: ["name": .string(name)], trust: .app).root
         }
 
         XCTAssertNil(screen.configuration.media)
