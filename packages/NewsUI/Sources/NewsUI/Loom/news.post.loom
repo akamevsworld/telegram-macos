@@ -478,6 +478,8 @@ component NewsPostAvatar(row) {
     }.frame(width: 36, height: 36)
 }
 
+func newsPostHiding(row, drag) = drag != nil && drag.key == row.key && drag.progress < 0 ? min(1, -drag.progress / 0.2) : 0
+
 component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en", avatar = false) {
     let morph = newsMorphFor(row)
     let fade = newsFadeTransition(row)
@@ -486,8 +488,7 @@ component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en"
     let hasBar = x.bar != nil
     let moreTitle = x.moreTitle ?? l10n("News.ExpandedPostView.ShowMore")
     let moreClip = x.moreClip ?? (x.hasMore ? 26 : 0)
-    let dragged = drag != nil && drag.key == row.key ? drag.progress : 0
-    let hiding = dragged < 0 ? min(1, -dragged / 0.2) : 0
+    let hiding = newsPostHiding(row, drag)
     let fullHeight = row.height - 6
     let height = fullHeight - max(0, fullHeight - 132) * hiding
     let reveal = hiding > 0.35 ? min(1, (hiding - 0.35) / 0.55) : 0
@@ -691,13 +692,13 @@ func newsRunStarts(rows, i) = newsRunPeer(rows[i]) != (i == 0 ? nil : newsRunPee
 
 func newsRunLift(rows, i) = newsRunStarts(rows, i) && newsRunPeer(rows[i]) != nil ? 60 : 0
 
-component NewsRunAvatar(row) {
+component NewsRunAvatar(row, drag = nil) {
     ZStack(alignment: .topLeading) {
         if newsRunPeer(row) != nil {
             NewsPostAvatar(row: row).margin(leading: 14, top: 12)
         }
     }.fillWidth().frame(height: newsRunPeer(row) != nil ? 60 : 0).zIndex(1)
-        .opacity(row.fading ? 0 : 1)
+        .opacity(row.fading ? 0 : max(0, 1 - newsPostHiding(row, drag) / 0.55))
         .keyframes(opacity: row.fadeAt > 0 ? [1, 0] : [], duration: newsPostMotionFor(row).fade, since: row.fadeAt, curve: "easeOut")
 }
 

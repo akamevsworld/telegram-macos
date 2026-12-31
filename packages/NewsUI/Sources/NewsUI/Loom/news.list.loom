@@ -150,7 +150,7 @@ component NewsFeedScroll(joining, tab, rows, chrome, inset = 0, hover = -1, drag
         ScrollView {
             List(spacing: 0) {
                 for row, i in rows key row.key {
-                    if newsRunStarts(rows, i) { NewsRunAvatar(row: row).sticky() }
+                    if newsRunStarts(rows, i) { NewsRunAvatar(row: row, drag: drag).sticky() }
                     if row.kind == "empty" {
                         let message = row.message
                         if message.illustration != nil {

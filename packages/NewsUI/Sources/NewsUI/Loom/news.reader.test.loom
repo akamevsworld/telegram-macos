@@ -839,3 +839,12 @@ test "a new post above the run takes the avatar and a compact feed pins none" {
     expect(!element("news_post_avatar_1").exists)
     expect(element("news_row_2").frame.y == element("feed0").frame.y + 80)
 }
+
+test "a swipe on the first post of a run runs its action and a dragged post fades its avatar" {
+    set(rows: [["key": 1, "kind": "post", "avatar": "peer:a", "name": "A", "mode": "expanded", "height": 200, "leading": [["id": "swipeInteresting", "title": "More", "icon": "icon.pin"]], "x": ["nameH": 18, "columnW": 526]], ["key": 2, "kind": "post", "avatar": "peer:a", "name": "A", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526]]])
+    swipe("news_row_1", "swipeInteresting")
+    expectCall("newsList.swipe", args: [1, "swipeInteresting"], count: 1)
+    expect(newsPostHiding(["key": 1], ["key": 1, "progress": -0.1]) == 0.5)
+    expect(newsPostHiding(["key": 1], ["key": 1, "progress": 0.1]) == 0)
+    expect(newsPostHiding(["key": 1], ["key": 2, "progress": -0.1]) == 0)
+}
