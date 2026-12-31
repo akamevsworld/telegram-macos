@@ -189,11 +189,11 @@ final class NewsFeedRows {
     }
 
     func releaseRows() {
-        guard let view, let scroll = view.scrollElement(id: scrollId), let list = newsLazyList(in: view, scroll: scroll), drawnRows.count > list.children.count else { return }
+        guard let view, let scroll = view.scrollElement(id: scrollId), let list = newsLazyList(in: view, scroll: scroll) else { return }
         let listed = Set(list.children.compactMap { view.rowKey(of: $0)?.asInt })
         lock.lock()
         defer { lock.unlock() }
-        guard listed != listedRows else { return }
+        guard drawnRows.count > listed.count, listed != listedRows else { return }
         let absent = drawnRows.subtracting(listed)
         for key in absent.intersection(absentRows) {
             rowState[key]?.drawn = nil
