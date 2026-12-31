@@ -197,6 +197,7 @@ final class NewsFeedRows {
         let absent = drawnRows.subtracting(listed)
         for key in absent.intersection(absentRows) {
             rowState[key]?.drawn = nil
+            (items[key] as? NewsPostRowItem)?.releaseContent()
             if rowState[key]?.restored == nil { images.replace(row: key, specs: [:]) }
         }
         drawnRows.subtract(absentRows.subtracting(listed))
@@ -237,6 +238,7 @@ final class NewsFeedRows {
         let post = look.item
         let height = post.height
         if look.width > 0 { _ = post.makeSize(look.width) }
+        post.restoreContent()
         if post.height != height { heightChanged = true }
         let texts = post.expandedLayout.map { layout in
             previous?.texts.flatMap { $0.owner === layout.contentOwner ? $0 : nil } ?? NewsDrawnPostTexts(layout, registry: post.arguments.postContentCache.hostText)

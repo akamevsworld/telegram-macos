@@ -360,5 +360,5 @@ struct NewsPostRowMeasure {
     let headerHeight: CGFloat
     let nameHeight: CGFloat
     let compactTextSize: CGSize
-    let expandedLayout: NewsExpandedPostLayout?
+    var expandedLayout: NewsExpandedPostLayout?
 }
