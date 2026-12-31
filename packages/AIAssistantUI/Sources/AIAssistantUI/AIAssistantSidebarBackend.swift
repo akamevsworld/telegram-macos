@@ -1,10 +1,9 @@
 import Foundation
 import InputDataUI
 import LocalAgent
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomTelegramAPI
-import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -223,7 +222,7 @@ final class AIAssistantSidebarState {
         case "temporary": chats.tabPick = nil; chats.newTemporaryChat()
         case "openChat": if let cid { chats.tabPick = cid; chats.open(cid) }
         case "openAgent": if let agent { chats.openAgent(agent); chats.tabPick = chats.store.current }
-        case "shortcuts": chats.shortcuts.openLibrary(contents: chats.current, from: .shortcutAnchor((call.origin as? LoomView)?.interactionView(id: item.asString ?? "shortcuts")))
+        case "shortcuts": chats.shortcuts.openLibrary(contents: chats.current, from: (call.origin as? any LoomPageView).map { .element(item.asString ?? "shortcuts", in: $0) } ?? .automatic)
         case "askName": showAssistantNameModal(context: context, title: item.text, text: value.text, window: window) { call.send("nameEntered", [.string($0)]) }
         case "addProject": call.send("projectAdded", [chats.addProject(item.text).map(Value.string) ?? .null, value])
         case "removeProject": chats.removeProject(item.text)
@@ -260,11 +259,11 @@ final class AIAssistantSidebarState {
                 if let t = LocalAgentTask(loom: $0) { self?.run("retryTask:\(t.id)", call: call, refresh: reload) { $0.retryTask(id: t.id) } }
             }) as? LoomScreenModal else { return }
             m.screen.observe("stopRevision") { _ in reload() }
-            LoomScreens.present(m, for: window, source: (call.origin as? LoomView).map { .element("row:tasks:\(id)", in: $0) } ?? .automatic)
+            LoomScreens.present(m, for: window, source: (call.origin as? any LoomPageView).map { .element("row:tasks:\(id)", in: $0) } ?? .automatic)
         case "showAutomation":
             guard let id, let a = snapshot.automations.first(where: { $0.id == id }), let m = LoomScreens.controller("ai.automation", context: context, state: a.loomState, onResult: { if $0.asString == "deleted" { reload() } }) as? LoomScreenModal else { return }
             m.screen.observe("revision") { _ in reload() }
-            LoomScreens.present(m, for: window, source: (call.origin as? LoomView).map { .element("row:automations:\(id)", in: $0) } ?? .automatic)
+            LoomScreens.present(m, for: window, source: (call.origin as? any LoomPageView).map { .element("row:automations:\(id)", in: $0) } ?? .automatic)
         case "showHook":
             guard let id, let hook = snapshot.hooks.first(where: { $0.id == id }) else { return }
             LoomScreens.present("ai.routine", context: context, state: LocalAgentRoutine.hook(hook).loomState(titles: snapshot.hookTitles).merging(["modal": true]) { $1 }, window: window, onResult: { [weak self] v in
