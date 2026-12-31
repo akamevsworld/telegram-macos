@@ -138,6 +138,7 @@ final class NewsReadingChannel {
             send(reading)
             updatingHome = false
             if let scroll = channelsScroll(in: view), let target = followOffset(view) {
+                followed.goal = target
                 moveChannels(view, scroll: scroll, to: target, duration: NewsReadingRelay.jumpDuration)
             }
         } else if sends {
