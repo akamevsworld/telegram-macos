@@ -29,6 +29,7 @@ public extension LoomAppHost {
         #if os(Linux)
         _ = LoomPluginLibraries.declarations()
         _ = LoomPluginLibraries.plugin
+        _ = notice
         _ = TelegramReadLibrary.declaration
         _ = TimeZone.current
         #endif

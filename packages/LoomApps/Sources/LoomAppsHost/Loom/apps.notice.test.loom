@@ -1,0 +1,4 @@
+test "a notice shows the message of the host" {
+    set(message: "The app could not be loaded.")
+    expect(element("message").text == "The app could not be loaded.")
+}
