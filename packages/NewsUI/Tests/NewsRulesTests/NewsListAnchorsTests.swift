@@ -144,40 +144,19 @@ final class NewsListAnchorsTests: XCTestCase {
         XCTAssertTrue(waiting.isTouched(scrolledAt: 15, at: 32))
     }
 
-    private func switched(_ old: [CGFloat], _ new: [CGFloat], from offset: CGFloat, anchor: NewsFeedModeAnchor?, unknown: Bool = false) -> [CGFloat] {
-        var rows = NewsListRows.placed(old)
-        let change = NewsModeSwitch(rows, documentOffset: offset)
-        rows.apply(.change(updated: new.enumerated().map { ($0.offset, NewsTestRow("\($0.offset)", $0.element)) }))
-        _ = rows.place()
-        let (position, top, build) = change.landing(rows, anchor: anchor, in: frame, key: unknown ? { _ in nil } : key)
-        return (position.map { [CGFloat($0.key), $0.offset] } ?? []) + [top, build.lowerBound, build.upperBound]
-    }
-
     func testAModeSwitchKeepsTheAnchoredRowInPlace() {
+        func landing(_ old: [CGFloat], _ new: [CGFloat], anchor: NewsFeedModeAnchor?, unknown: Bool = false) -> [CGFloat]? {
+            var rows = NewsListRows.placed(old)
+            rows.apply(.change(updated: new.enumerated().map { ($0.offset, NewsTestRow("\($0.offset)", $0.element)) }))
+            return rows.landing(on: anchor, key: unknown ? { _ in nil } : key).map { [CGFloat($0.key), $0.offset] }
+        }
         let old = [CGFloat](repeating: 300, count: 10), new = [CGFloat](repeating: 100, count: 10)
         let anchor = NewsFeedModeAnchor(stableId: "4", screenTop: 150, line: 150, fraction: 0)
-        XCTAssertEqual(switched(old, new, from: 1050, anchor: anchor), [4, 150, 350, 200, 700])
-        XCTAssertEqual(switched(new, old, from: 250, anchor: anchor), [4, 150, 1150, 900, 1800])
-        XCTAssertEqual(switched(new, old, from: 600, anchor: anchor), [4, 150, 1150, 900, 2100])
-        XCTAssertEqual(switched(old, new, from: 1050, anchor: anchor, unknown: true), [1150, 300, 1000])
-        XCTAssertEqual(switched(old, new, from: 1050, anchor: nil), [1150, 300, 1000])
-        XCTAssertEqual(switched(old, new, from: 0, anchor: nil), [100, 0, 400])
-        XCTAssertEqual(switched(old, new, from: 300, anchor: nil), [400, 100, 700])
-        XCTAssertEqual(switched([100.5, 300], [100.5, 300], from: 100, anchor: nil), [200, 0, 400.5])
-        XCTAssertEqual(switched([100, 90] + new, [300, 300] + old, from: 100, anchor: nil), [200, 0, 1200])
-        XCTAssertEqual(switched([100, 100, 100, 100, 100], [300, 300, 300, 300, 300], from: 550, anchor: nil), [650, 300, 1200])
-        XCTAssertEqual(switched([], [], from: 0, anchor: anchor), [100, 100, 500])
-        XCTAssertEqual(switched([100], [90], from: 5000, anchor: nil), [5100, 5100, 5500])
-        XCTAssertEqual(switched([0], [0], from: -50, anchor: nil), [50, 0, 0])
-        var rows = NewsListRows.placed([100])
-        let change = NewsModeSwitch(rows, documentOffset: 0)
-        rows.apply(.change(inserted: [(1, NewsTestRow("1", 50))]))
-        _ = rows.place()
-        XCTAssertEqual(change.landing(rows, anchor: nil, in: frame, key: key).build, 0 ..< 100)
-        var shorter = NewsListRows.placed([100, 100, 100])
-        let cut = NewsModeSwitch(shorter, documentOffset: 250)
-        shorter.apply(.change(deleted: [1, 2]))
-        _ = shorter.place()
-        XCTAssertEqual(cut.landing(shorter, anchor: nil, in: frame, key: key).build, 350 ..< 750)
+        XCTAssertEqual([landing(old, new, anchor: anchor), landing(new, old, anchor: anchor)], [[4, 150], [4, 150]])
+        let line = NewsFeedModeAnchor(stableId: "4", screenTop: nil, line: 150, fraction: 0.5)
+        XCTAssertEqual([landing(old, new, anchor: line), landing(new, old, anchor: line)], [[4, 100], [4, 0]])
+        XCTAssertNil(landing(old, new, anchor: anchor, unknown: true))
+        XCTAssertNil(landing(old, new, anchor: nil))
+        XCTAssertNil(landing([], [], anchor: anchor))
     }
 }

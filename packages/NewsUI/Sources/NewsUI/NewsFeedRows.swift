@@ -28,29 +28,34 @@ final class NewsFeedRows {
         var fileProgress: [Int: Double]?
         var concealedReaction: String?
         var cascade: NewsPostCascade?
-        var galleryImages: [String]?
-        var postCache: PostCacheEntry?
-        var restoredCache: (item: NewsPostRowItem, width: CGFloat, value: Value)?
+        var width: CGFloat = 0
+        var revision = 0
+        var look: Look?
+        var drawn: Drawn?
+        var restored: Drawn?
     }
 
-    private struct StubSource {
-        let post: NewsPostRowItem
-        let times: NewsPostRowTimes
-        let state: NewsPostRowState?
-        let rowWidth: CGFloat
-    }
-
-    private struct PostCacheEntry {
+    private struct Look: Equatable {
         let item: NewsPostRowItem
         let width: CGFloat
         let times: NewsPostRowTimes
         let state: NewsPostRowState
         let theme: ObjectIdentifier
+
+        static func == (lhs: Look, rhs: Look) -> Bool {
+            lhs.item === rhs.item && lhs.width == rhs.width && lhs.times == rhs.times && lhs.state == rhs.state && lhs.theme == rhs.theme
+        }
+    }
+
+    private struct Drawn {
+        let look: Look
+        let revision: Int
         let value: Value
+        let tiles: [String]
+        let texts: NewsDrawnPostTexts?
     }
 
     static let keyStride = 1 << 24
-    static let recordBudget: CFTimeInterval = 0.004
     static let menuDismissGrace: CFTimeInterval = 0.4
     static let readerFeedbackDelay: Double = 0.15
     private static let measuredViewportMargin: CGFloat = 200
@@ -74,9 +79,7 @@ final class NewsFeedRows {
     var animatesMorph: () -> Bool = { true }
     var defersOffscreenWidth = false
     var quietRows = Set<AnyHashable>()
-    var eagerBudget: CFTimeInterval = recordBudget
-    var reach = NewsRowReach()
-    var dropsAll = false
+    var headersOnly = false
     var republish: (() -> Void)?
     var galleryMoved: (() -> Void)?
     var avatarPlan: [AnyHashable: NewsStickyAvatars.RowAvatar] = [:]
@@ -84,10 +87,6 @@ final class NewsFeedRows {
 
     private(set) var modeSwitches = 0
     private(set) var recordsBuilt = 0
-    private(set) var evictedCount = 0
-    private(set) var releasedCount = 0
-    private(set) var stubbedKeys = Set<Int>()
-    private(set) var lazyKeys = Set<Int>()
     private(set) var avatars: (any LoomPeerAvatarSource)?
     private(set) var images = NewsRowImages(fallback: nil)
 
@@ -98,13 +97,13 @@ final class NewsFeedRows {
     private var rowState: [Int: RowEphemeral] = [:]
     private var fileFetches: [String: DisposableSet] = [:]
     private var landings: [Int: NewsReactionLandingRequest] = [:]
-    private var stubSources: [Int: StubSource] = [:]
     private var published: [Value] = []
     private var publishedIndex: [Int: Int] = [:]
     private var heightChanged = false
+    private var drawnRows = Set<Int>()
     private var menuShown = false
     private var menuClosedAt: CFTimeInterval = 0
-    private var refreshes = 0
+    private var revisions = 0
     private var releaseAt: Double?
     private var scrollObserver: Int?
     private var reactionIconNames: [MessageReaction.Reaction: String] = [:]
@@ -162,9 +161,6 @@ final class NewsFeedRows {
     func share(avatars: (any LoomPeerAvatarSource)?, images: NewsRowImages) {
         self.avatars = avatars
         self.images = images
-        lock.lock()
-        for key in rowState.keys { rowState[key]?.postCache = nil }
-        lock.unlock()
     }
 
     private func viewportBand() -> Range<CGFloat>? {
@@ -186,96 +182,88 @@ final class NewsFeedRows {
     }
 
     static func heightHint(_ row: Value) -> CGFloat? {
-        guard case let .record(record) = row, let kind = record["kind"]?.asString, kind == "post" || kind == "stub", let height = record["height"]?.asDouble else { return nil }
+        guard case let .record(record) = row, record["kind"]?.asString == "post", let height = record["height"]?.asDouble else { return nil }
         return CGFloat(height)
     }
 
-    static func headerStub(key: Int, post: NewsPostRowItem, selection: Bool = true) -> Value {
-        var fields = post.headerFields(showsSelection: selection)
+    func releaseRows() {
+        guard let view, let scroll = view.scrollElement(id: scrollId), let list = newsLazyList(in: view, scroll: scroll), drawnRows.count > list.children.count else { return }
+        let gone = drawnRows.subtracting(list.children.compactMap { view.rowKey(of: $0)?.asInt })
+        lock.lock()
+        defer { lock.unlock() }
+        for key in gone {
+            rowState[key]?.drawn = nil
+            if rowState[key]?.restored == nil { images.replace(row: key, specs: [:]) }
+        }
+        drawnRows.subtract(gone)
+    }
+
+    func rowData(key: Int, revision: Int) -> Value {
+        lock.lock()
+        guard let post = items[key] as? NewsPostRowItem else {
+            lock.unlock()
+            return .null
+        }
+        let state = rowState[key] ?? RowEphemeral(revision: revision)
+        if let drawn = state.drawn, drawn.revision == revision || state.revision != revision {
+            lock.unlock()
+            return drawn.value
+        }
+        var nextRelease: Double?
+        let look = state.look ?? look(key: key, post: post, firstTileVisible: true, now: PlatformClock.now, nextRelease: &nextRelease)
+        let drawn = draw(key: key, look: look, revision: revision, previous: state.drawn)
+        rowState[key, default: state].look = look
+        rowState[key]?.drawn = drawn
+        drawnRows.insert(key)
+        let moved = heightChanged
+        lock.unlock()
+        if let nextRelease { scheduleRelease(at: nextRelease) }
+        if moved { republish?() }
+        return drawn.value
+    }
+
+    private func look(key: Int, post: NewsPostRowItem, firstTileVisible: Bool, now: Double, nextRelease: inout Double?) -> Look {
+        let state = postState(key: key, post: post, now: now, firstTileVisible: firstTileVisible, nextRelease: &nextRelease)
+        return Look(item: post, width: rowState[key]?.width ?? 0, times: rowState[key]?.postTimes ?? NewsPostRowTimes(), state: state, theme: ObjectIdentifier(theme))
+    }
+
+    private func draw(key: Int, look: Look, revision: Int, previous: Drawn?) -> Drawn {
+        let post = look.item
+        let height = post.height
+        if look.width > 0 { _ = post.makeSize(look.width) }
+        if post.height != height { heightChanged = true }
+        let texts = post.expandedLayout.map { layout in
+            previous?.texts.flatMap { $0.owner === layout.contentOwner ? $0 : nil } ?? NewsDrawnPostTexts(layout, registry: post.arguments.postContentCache.hostText)
+        }
+        let record = post.record(key: key, times: look.times, avatar: LoomPeerAvatars.name(post.post.peer.id), state: look.state, texts: texts)
+        images.replace(row: key, specs: record.images)
+        recordsBuilt += 1
+        return Drawn(look: look, revision: revision, value: record.value, tiles: record.tiles, texts: texts)
+    }
+
+    private func revise(key: Int, post: NewsPostRowItem, firstTileVisible: Bool = true, now: Double, nextRelease: inout Double?) {
+        guard let last = rowState[key]?.look else { return }
+        let look = look(key: key, post: post, firstTileVisible: firstTileVisible, now: now, nextRelease: &nextRelease)
+        guard look != last else { return }
+        revisions += 1
+        rowState[key]?.look = look
+        rowState[key]?.revision = revisions
+    }
+
+    private func postRow(key: Int, post: NewsPostRowItem, reusing previous: NewsRow?) -> Value {
+        let revision = rowState[key]?.revision ?? 0
+        if previous === post, let index = publishedIndex[key], index < published.count, case let .record(row) = published[index],
+           row["rev"]?.asInt == revision, row["height"]?.asDouble == Double(post.height),
+           row["selected"]?.isTruthy == (!headersOnly && post.isActive), row["active"]?.isTruthy == (!headersOnly && post.usesSelectedForeground) {
+            return published[index]
+        }
+        var fields = post.headerFields(showsSelection: !headersOnly)
         fields["key"] = .int(key)
-        fields["kind"] = .string("stub")
+        fields["rev"] = .int(revision)
+        fields["kind"] = .string("post")
         fields["height"] = .double(Double(post.height))
         fields["avatar"] = .string(LoomPeerAvatars.name(post.post.peer.id))
         return .record(LoomRecord(fields))
-    }
-
-    static func stubRecord(key: Int, height: CGFloat) -> Value {
-        .record(LoomRecord(["key": .int(key), "kind": .string("stub"), "height": .double(Double(height))]))
-    }
-
-    private func makeHeaderStub(key: Int, post: NewsPostRowItem, rowWidth: CGFloat, selection: Bool) -> Value {
-        rowState[key]?.postCache = nil
-        lazyKeys.remove(key)
-        stubbedKeys.insert(key)
-        stubSources[key] = StubSource(post: post, times: rowState[key]?.postTimes ?? NewsPostRowTimes(), state: nil, rowWidth: rowWidth)
-        if post.hasPayload {
-            releasedCount += 1
-            post.releasePayload()
-        }
-        return Self.headerStub(key: key, post: post, selection: selection)
-    }
-
-    func patchHeaderStubs(count: Int, deleted: [Int], inserted: [(Int, NewsRow)], updated: [(Int, NewsRow)]) -> [Value]? {
-        lock.lock()
-        guard dropsAll, published.count == count, order.count == count,
-              deleted.allSatisfy({ $0 < count }), Set(deleted).count == deleted.count,
-              inserted.allSatisfy({ $0.1 is NewsPostRowItem }), updated.allSatisfy({ $0.1 is NewsPostRowItem }) else {
-            lock.unlock()
-            return nil
-        }
-        var records = published
-        var keyOrder = order
-        var removed: [Int] = []
-        for index in deleted.sorted(by: >) {
-            removed.append(keyOrder[index])
-            records.remove(at: index)
-            keyOrder.remove(at: index)
-        }
-        var peers: [EngineRawPeer] = []
-        func stub(_ post: NewsPostRowItem) -> (Int, Value) {
-            let key = ensureKey(for: post.stableId)
-            items[key] = post
-            peers.append(post.post.peer._asPeer())
-            return (key, makeHeaderStub(key: key, post: post, rowWidth: post.width, selection: false))
-        }
-        for (index, item) in inserted.sorted(by: { $0.0 < $1.0 }) {
-            guard let post = item as? NewsPostRowItem else { continue }
-            let (key, record) = stub(post)
-            let at = min(index, records.count)
-            records.insert(record, at: at)
-            keyOrder.insert(key, at: at)
-        }
-        for (index, item) in updated where index < records.count {
-            guard let post = item as? NewsPostRowItem else { continue }
-            let (key, record) = stub(post)
-            records[index] = record
-            keyOrder[index] = key
-        }
-        if !removed.isEmpty {
-            let alive = Set(keyOrder)
-            for key in removed where !alive.contains(key) {
-                if let item = items[key], keys[item.stableId] == key { keys[item.stableId] = nil }
-                items[key] = nil
-                stubbedKeys.remove(key)
-                stubSources[key] = nil
-                lazyKeys.remove(key)
-                rowState[key] = nil
-            }
-        }
-        storeRecords(records, order: keyOrder, reindexes: !removed.isEmpty || !inserted.isEmpty)
-        let liveRows = removed.isEmpty ? nil : Set(keyOrder).subtracting(stubbedKeys)
-        lock.unlock()
-        if let liveRows { images.retain(rows: liveRows, scope: scope) }
-        if !peers.isEmpty { avatars?.update(peers) }
-        return records
-    }
-
-    private func keptHeaderStub(key: Int, post: NewsPostRowItem) -> Value? {
-        guard stubbedKeys.contains(key), let index = publishedIndex[key], index < published.count,
-              case let .record(fields) = published[index], fields["kind"]?.asString == "stub", fields["identity"] != nil,
-              fields["height"]?.asDouble == Double(post.height), fields["selected"]?.isTruthy == (!dropsAll && post.isActive),
-              fields["active"]?.isTruthy == (!dropsAll && post.usesSelectedForeground) else { return nil }
-        return published[index]
     }
 
     private func ensureKey(for stableId: AnyHashable) -> Int {
@@ -293,148 +281,21 @@ final class NewsFeedRows {
         self.order = order
     }
 
-    private func buildPostRecord(key: Int, source: StubSource, theme currentTheme: ObjectIdentifier) -> Value {
-        let post = source.post
-        let heightBefore = post.height
-        if source.rowWidth > 0 { _ = post.makeSize(source.rowWidth) }
-        images.replace(row: key, specs: post.imageSpecs)
-        rowState[key, default: RowEphemeral()].galleryImages = post.galleryTileNames
-        let state = source.state ?? deferredState(key: key, post: post)
-        let value = post.record(key: key, width: source.rowWidth, times: source.times, avatar: LoomPeerAvatars.name(post.post.peer.id), state: state)
-        recordsBuilt += 1
-        if post.height != heightBefore { heightChanged = true }
-        rowState[key, default: RowEphemeral()].postCache = PostCacheEntry(item: post, width: source.rowWidth, times: source.times, state: state, theme: currentTheme, value: value)
-        stubbedKeys.remove(key)
-        stubSources[key] = nil
-        return value
-    }
-
-    private static func payloadWidth(_ source: StubSource) -> CGFloat {
-        source.rowWidth > 0 ? source.rowWidth : (source.post.payloadWidth ?? source.post.width)
-    }
-
-    private func buildPayloadOnMain(_ post: NewsPostRowItem, width: CGFloat, reason: String) {
-        let heightBefore = post.height
-        post.buildPayload(width: width, reason: reason)
-        if post.height != heightBefore { heightChanged = true }
-    }
-
-    func payloadJobs(_ candidates: [NewsRow]) -> [NewsPayloadPrefetcher.Job] {
-        lock.lock()
-        defer { lock.unlock() }
-        return candidates.compactMap { row in
-            guard let key = keys[row.stableId], stubbedKeys.contains(key), let source = stubSources[key], source.post === row, !source.post.hasPayload else { return nil }
-            return NewsPayloadPrefetcher.Job(key: key, item: source.post, width: Self.payloadWidth(source))
-        }
-    }
-
-    func awaitsPayload(_ job: NewsPayloadPrefetcher.Job) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard stubbedKeys.contains(job.key), let source = stubSources[job.key], source.post === job.item, !job.item.hasPayload else { return false }
-        return Self.payloadWidth(source) == job.width
-    }
-
-    func attachPayloadsOnMain(_ keys: [Int], reason: String) {
-        lock.lock()
-        let jobs: [(post: NewsPostRowItem, width: CGFloat)] = keys.compactMap { key in
-            guard stubbedKeys.contains(key), let source = stubSources[key], !source.post.hasPayload else { return nil }
-            return (source.post, Self.payloadWidth(source))
-        }
-        lock.unlock()
-        jobs.forEach { buildPayloadOnMain($0.post, width: $0.width, reason: reason) }
-    }
-
-    func refresh(keys refreshed: [Int]) -> [Value]? {
-        lock.lock()
-        var changed = false
-        for key in refreshed {
-            guard let index = publishedIndex[key], index < published.count, case var .record(fields) = published[index] else { continue }
-            refreshes += 1
-            fields["rev"] = .int(refreshes)
-            published[index] = .record(fields)
-            changed = true
-        }
-        let result = changed ? published : nil
-        lock.unlock()
-        return result
-    }
-
-    func drop(_ stableIds: [AnyHashable]) -> [Value]? {
-        lock.lock()
-        var dropped = 0
-        for id in stableIds {
-            guard let key = keys[id], rowState[key]?.morphUntil == nil, let post = items[key] as? NewsPostRowItem, !stubbedKeys.contains(key) else { continue }
-            rowState[key]?.galleryImages = nil
-            let stub = makeHeaderStub(key: key, post: post, rowWidth: post.width, selection: true)
-            evictedCount += 1
-            if let index = publishedIndex[key], index < published.count {
-                published[index] = stub
-                dropped += 1
-            }
-        }
-        let result = dropped > 0 ? published : nil
-        let kept = Set(order).subtracting(stubbedKeys)
-        lock.unlock()
-        if result != nil { images.retain(rows: kept, scope: scope) }
-        return result
-    }
-
-    private func rebuildIfChanged(key: Int, post: NewsPostRowItem, index: Int, now: Double, theme currentTheme: ObjectIdentifier, nextRelease: inout Double?) -> Bool {
-        let state = postState(key: key, post: post, now: now, firstTileVisible: true, nextRelease: &nextRelease)
-        let times = rowState[key]?.postTimes ?? NewsPostRowTimes()
-        let cached = rowState[key]?.postCache
-        let width = cached?.width ?? post.width
-        if let cached, cached.item === post, cached.times == times, cached.state == state, cached.theme == currentTheme {
-            return false
-        }
-        published[index] = buildPostRecord(key: key, source: StubSource(post: post, times: times, state: state, rowWidth: width), theme: currentTheme)
-        return true
-    }
-
     func refreshAvatars(_ stableIds: Set<AnyHashable>) -> [Value]? {
         guard !stableIds.isEmpty else { return nil }
-        let currentTheme = ObjectIdentifier(theme)
         var nextRelease: Double?
-        var refreshed = 0
+        var changed = false
         lock.lock()
         let now = PlatformClock.now
         for id in stableIds {
-            guard let key = keys[id], !stubbedKeys.contains(key), let post = items[key] as? NewsPostRowItem, post.hasPayload,
-                  let index = publishedIndex[key], index < published.count else { continue }
-            lazyKeys.remove(key)
-            if rebuildIfChanged(key: key, post: post, index: index, now: now, theme: currentTheme, nextRelease: &nextRelease) {
-                refreshed += 1
-            }
+            guard let key = keys[id], let post = items[key] as? NewsPostRowItem, let index = publishedIndex[key], index < published.count else { continue }
+            let revision = rowState[key]?.revision
+            revise(key: key, post: post, now: now, nextRelease: &nextRelease)
+            guard rowState[key]?.revision != revision else { continue }
+            published[index] = postRow(key: key, post: post, reusing: post)
+            changed = true
         }
-        let result = refreshed > 0 ? published : nil
-        lock.unlock()
-        if let nextRelease { scheduleRelease(at: nextRelease) }
-        return result
-    }
-
-    func fill(priority: [Int], budget: CFTimeInterval) -> [Value]? {
-        let started = ProcessInfo.processInfo.systemUptime
-        let currentTheme = ObjectIdentifier(theme)
-        var filled = 0
-        var processed = 0
-        var nextRelease: Double?
-        lock.lock()
-        for key in priority {
-            if processed > 0, ProcessInfo.processInfo.systemUptime - started >= budget { break }
-            if stubbedKeys.contains(key) {
-                guard let source = stubSources[key], source.post.hasPayload, let index = publishedIndex[key], index < published.count else { continue }
-                published[index] = buildPostRecord(key: key, source: source, theme: currentTheme)
-                filled += 1
-                processed += 1
-            } else if lazyKeys.remove(key) != nil, let post = items[key] as? NewsPostRowItem, let index = publishedIndex[key], index < published.count {
-                processed += 1
-                if rebuildIfChanged(key: key, post: post, index: index, now: PlatformClock.now, theme: currentTheme, nextRelease: &nextRelease) {
-                    filled += 1
-                }
-            }
-        }
-        let result = filled > 0 ? published : nil
+        let result = changed ? published : nil
         lock.unlock()
         if let nextRelease { scheduleRelease(at: nextRelease) }
         return result
@@ -473,13 +334,9 @@ final class NewsFeedRows {
         let now = PlatformClock.now
         var nextRelease: Double?
         var startedMorph = false
-        let currentTheme = ObjectIdentifier(theme)
         let band = defersOffscreenWidth ? viewportBand() : nil
-        var evicted = Set<Int>()
-        var deferredPosts: [(index: Int, key: Int, source: StubSource, distance: CGFloat)] = []
         var rowTop: CGFloat = 0
         lock.lock()
-        releasedCount = 0
         var previousReaderPosts = Set<String>()
         var previousReaderPanels: [String: Bool] = [:]
         for item in items.values {
@@ -503,7 +360,6 @@ final class NewsFeedRows {
             let key = ensureKey(for: item.stableId)
             live.insert(key)
             order.append(key)
-            let cascade = activeCascade(key: key, now: now, nextRelease: &nextRelease)
             if let feedback = item as? NewsPostFeedbackRowItem {
                 var times = rowState[key]?.feedbackTimes ?? NewsFeedbackTimes()
                 if let previous = items[key] as? NewsPostFeedbackRowItem, previous !== feedback {
@@ -511,69 +367,29 @@ final class NewsFeedRows {
                 }
                 rowState[key, default: RowEphemeral()].feedbackTimes = times
                 peers.append(feedback.post.peer._asPeer())
-                ids.append(feedback.record(key: key, times: times, avatar: LoomPeerAvatars.name(feedback.post.peer.id), cascade: cascade?.value ?? .null, restored: restoredRecord(key: key, panel: feedback, width: rowWidth)))
+                ids.append(feedback.record(key: key, times: times, avatar: LoomPeerAvatars.name(feedback.post.peer.id), cascade: activeCascade(key: key, now: now, nextRelease: &nextRelease)?.value ?? .null, restored: restoredRecord(key: key, panel: feedback, width: rowWidth)))
             } else if let post = item as? NewsPostRowItem {
                 let previous = items[key] as? NewsPostRowItem
+                if rowState[key] == nil { rowState[key] = RowEphemeral(revision: revisions) }
+                if rowState[key]?.drawn != nil, rowWidth > 0 { _ = post.makeSize(rowWidth) }
                 peers.append(post.post.peer._asPeer())
-                if rowState[key]?.morphUntil == nil, dropsAll || reach.evicts(top: itemTop, height: item.height, at: now) {
-                    evicted.insert(key)
-                    if previous === post, !post.hasPayload, let kept = keptHeaderStub(key: key, post: post) {
-                        ids.append(kept)
-                        continue
-                    }
-                    rowState[key]?.galleryImages = nil
-                    ids.append(makeHeaderStub(key: key, post: post, rowWidth: rowWidth, selection: !dropsAll))
-                    items[key] = item
-                    continue
-                }
-                if previous === post, rowState[key]?.morphUntil == nil, reach.isOutsideBuild(top: itemTop, height: item.height),
-                   let cached = rowState[key]?.postCache, cached.item === post, cached.width == rowWidth, cached.theme == currentTheme {
-                    ids.append(cached.value)
-                    lazyKeys.insert(key)
-                    items[key] = item
-                    continue
-                }
-                lazyKeys.remove(key)
                 var firstTileVisible = true
                 let expandsReaderText = post.isReader && previous?.isReader == true && previous?.post.isTextExpanded != post.post.isTextExpanded
                 if let previous, previous !== post, post.post.animatesPresentation || expandsReaderText, !NewsMorphMotion.reducesMotion,
                    previous.post.displayMode != post.post.displayMode || previous.post.isTextExpanded != post.post.isTextExpanded {
-                    rowState[key, default: RowEphemeral()].morphUntil = now + NewsMorphMotion.duration + 0.1
+                    rowState[key]?.morphUntil = now + NewsMorphMotion.duration + 0.1
                     startedMorph = true
                     if previous.isExpanded {
-                        firstTileVisible = (element(Self.galleryElementId(key))?.scrollOffset.x ?? previous.galleryOffset) < 1
+                        firstTileVisible = (rowState[key]?.drawn == nil ? previous.galleryOffset : element(Self.galleryElementId(key))?.scrollOffset.x ?? previous.galleryOffset) < 1
                     }
                 }
                 if let previous, previous !== post, (rowState[key]?.morphUntil ?? 0) <= now { post.galleryOffset = previous.galleryOffset }
                 var times = rowState[key]?.postTimes ?? NewsPostRowTimes()
                 if let previous, previous !== post { times.advance(from: previous, to: post, now: now) }
-                rowState[key, default: RowEphemeral()].postTimes = times
-                func deferPost(distance: CGFloat = 0, state: NewsPostRowState? = nil) {
-                    deferredPosts.append((ids.count, key, StubSource(post: post, times: times, state: state, rowWidth: rowWidth), distance))
-                    ids.append(Self.headerStub(key: key, post: post))
-                }
-                if reach.isOutsideBuild(top: itemTop, height: item.height), rowState[key]?.postCache?.item !== post {
-                    deferPost(distance: reach.buildDistance(top: itemTop, height: item.height))
-                    items[key] = item
-                    continue
-                }
-                let state = postState(key: key, post: post, now: now, firstTileVisible: firstTileVisible, nextRelease: &nextRelease)
-                if let cached = rowState[key]?.postCache, cached.item === post, cached.width == rowWidth, cached.times == times, cached.state == state, cached.theme == currentTheme {
-                    ids.append(cached.value)
-                    stubbedKeys.remove(key)
-                    stubSources[key] = nil
-                } else if reach.isOutsideBuild(top: itemTop, height: item.height) {
-                    deferPost(distance: reach.buildDistance(top: itemTop, height: item.height), state: state)
-                } else if !post.hasPayload, !reach.isVisible(top: itemTop, height: item.height) {
-                    deferPost()
-                } else {
-                    var builtState = state
-                    if !post.hasPayload {
-                        buildPayloadOnMain(post, width: rowWidth > 0 ? rowWidth : (post.payloadWidth ?? post.width), reason: "update")
-                        builtState = postState(key: key, post: post, now: now, firstTileVisible: firstTileVisible, nextRelease: &nextRelease)
-                    }
-                    ids.append(buildPostRecord(key: key, source: StubSource(post: post, times: times, state: builtState, rowWidth: rowWidth), theme: currentTheme))
-                }
+                rowState[key]?.postTimes = times
+                rowState[key]?.width = rowWidth
+                revise(key: key, post: post, firstTileVisible: firstTileVisible, now: now, nextRelease: &nextRelease)
+                ids.append(postRow(key: key, post: post, reusing: previous))
             } else if let interests = item as? NewsInterestsRowItem {
                 var toggles = rowState[key]?.interestToggles ?? [:]
                 if let previous = items[key] as? NewsInterestsRowItem, previous !== interests {
@@ -582,7 +398,7 @@ final class NewsFeedRows {
                     toggles.merge(interests.toggles(from: previous, now: PlatformClock.now, tap: tap)) { $1 }
                 }
                 rowState[key, default: RowEphemeral()].interestToggles = toggles
-                ids.append(interests.record(key: key, width: rowWidth, toggles: toggles, cascade: cascade?.value ?? .null))
+                ids.append(interests.record(key: key, width: rowWidth, toggles: toggles, cascade: activeCascade(key: key, now: now, nextRelease: &nextRelease)?.value ?? .null))
             } else {
                 ids.append(Self.record(key, item, width: rowWidth))
             }
@@ -593,26 +409,9 @@ final class NewsFeedRows {
             items[key] = nil
             rowState[key] = nil
         }
-        deferredPosts.sort { $0.distance < $1.distance }
-        var builtDeferred = false
-        for deferred in deferredPosts {
-            if deferred.source.post.hasPayload, !builtDeferred || PlatformClock.now - now < eagerBudget {
-                ids[deferred.index] = buildPostRecord(key: deferred.key, source: deferred.source, theme: currentTheme)
-                builtDeferred = true
-            } else {
-                stubbedKeys.insert(deferred.key)
-                stubSources[deferred.key] = deferred.source
-            }
-        }
-        stubbedKeys.formIntersection(live)
-        lazyKeys.formIntersection(live)
-        evictedCount = evicted.count
-        if stubSources.keys.contains(where: { !stubbedKeys.contains($0) }) {
-            stubSources = stubSources.filter { stubbedKeys.contains($0.key) }
-        }
         storeRecords(ids, order: order, reindexes: publishedIndex.count != order.count)
         lock.unlock()
-        images.retain(rows: live.subtracting(evicted), scope: scope)
+        images.retain(rows: live, scope: scope)
         if !peers.isEmpty { avatars?.update(peers) }
         if let nextRelease { scheduleRelease(at: nextRelease) }
         let morph = startedMorph && animatesMorph()
@@ -621,14 +420,6 @@ final class NewsFeedRows {
             view?.animateNextUpdate(duration, curve: .init(kind: .spring(mass: 1, stiffness: 555.027, damping: 47.118, springDuration: duration), duration: duration, delay: 0))
         }
         return ids
-    }
-
-    private func deferredState(key: Int, post: NewsPostRowItem) -> NewsPostRowState {
-        let now = PlatformClock.now
-        var nextRelease: Double?
-        let state = postState(key: key, post: post, now: now, firstTileVisible: true, nextRelease: &nextRelease)
-        if let nextRelease { DispatchQueue.main.async { [weak self] in self?.scheduleRelease(at: nextRelease) } }
-        return state
     }
 
     private func postState(key: Int, post: NewsPostRowItem, now: Double, firstTileVisible: Bool, nextRelease: inout Double?) -> NewsPostRowState {
@@ -914,16 +705,14 @@ final class NewsFeedRows {
 
     private func restoredRecord(key: Int, panel: NewsPostFeedbackRowItem, width: CGFloat) -> Value {
         guard let post = panel.restoring else {
-            rowState[key]?.restoredCache = nil
+            rowState[key]?.restored = nil
             return .null
         }
-        if let cached = rowState[key]?.restoredCache, cached.item === post, cached.width == width { return cached.value }
-        if width > 0 { _ = post.makeSize(width) }
-        images.replace(row: key, specs: post.imageSpecs)
-        rowState[key, default: RowEphemeral()].galleryImages = post.galleryTileNames
-        let value = post.record(key: key, width: width, times: NewsPostRowTimes(), avatar: LoomPeerAvatars.name(post.post.peer.id), state: NewsPostRowState())
-        rowState[key, default: RowEphemeral()].restoredCache = (post, width, value)
-        return value
+        let look = Look(item: post, width: width, times: NewsPostRowTimes(), state: NewsPostRowState(), theme: ObjectIdentifier(theme))
+        if let restored = rowState[key]?.restored, restored.look == look { return restored.value }
+        let restored = draw(key: key, look: look, revision: 0, previous: rowState[key]?.restored)
+        rowState[key, default: RowEphemeral()].restored = restored
+        return restored.value
     }
 
     func feedback(_ key: Int, _ action: String) {
@@ -987,59 +776,25 @@ final class NewsFeedRows {
         return keys[item.stableId]
     }
 
-    func snapshot(band: CGFloat, headers: Bool) -> (records: [Value], retained: [Int: NewsRow], keyMap: [AnyHashable: Int], nextKey: Int)? {
-        guard let view, let scroll = view.scrollElement(id: scrollId) else { return nil }
-        let viewport = view.rect(of: scroll)
-        let near = viewport.insetBy(dx: 0, dy: -viewport.height * band)
+    func snapshot() -> (records: [Value], retained: [Int: NewsRow], keyMap: [AnyHashable: Int], nextKey: Int) {
         lock.lock()
-        let published = self.published
-        let items = self.items
-        let keyMap = self.keys
-        let next = nextKey
-        lock.unlock()
-        var records: [Value] = []
-        records.reserveCapacity(published.count)
-        var retained: [Int: NewsRow] = [:]
-        for record in published {
-            guard case let .record(fields) = record, let key = fields["key"]?.asInt, let kind = fields["kind"]?.asString else {
-                records.append(record)
-                continue
-            }
-            switch kind {
-            case "post":
-                let shown = element(Self.elementId(key)).map { near.intersects(view.rect(of: $0)) } ?? false
-                if shown, let item = items[key] {
-                    records.append(record)
-                    retained[key] = item
-                } else if headers, let post = items[key] as? NewsPostRowItem {
-                    records.append(Self.headerStub(key: key, post: post))
-                } else {
-                    records.append(Self.stubRecord(key: key, height: CGFloat(fields["height"]?.asDouble ?? 0)))
-                }
-            case "feedback", "interests":
-                records.append(record)
-                if let item = items[key] { retained[key] = item }
-            default:
-                records.append(record)
-            }
-        }
-        return (records, retained, keyMap, next)
+        defer { lock.unlock() }
+        return (published, items.filter { rowState[$0.key]?.drawn != nil || !($0.value is NewsPostRowItem) }, keys, nextKey)
     }
 
     func unload(retaining retained: [Int: NewsRow]) {
         lock.lock()
         items = retained
-        rowState = rowState.compactMapValues { entry in entry.fileProgress.map { RowEphemeral(fileProgress: $0) } }
+        revisions += 1
+        drawnRows = []
+        rowState = rowState.compactMapValues { entry in
+            entry.fileProgress == nil && entry.restored == nil ? nil : RowEphemeral(fileProgress: entry.fileProgress, revision: revisions, restored: entry.restored)
+        }
         landings = [:]
-        stubbedKeys = []
-        lazyKeys = []
-        stubSources = [:]
         published = []
         publishedIndex = [:]
         order = []
         avatarPlan = [:]
-        evictedCount = 0
-        releasedCount = 0
         lock.unlock()
         images.retain(rows: Set(retained.keys), scope: scope)
     }
@@ -1049,15 +804,7 @@ final class NewsFeedRows {
             guard case let .record(fields) = record else { return nil }
             return fields["key"]?.asInt
         }
-        var tiles: [Int: [String]] = [:]
-        for (key, item) in snapshot.retained {
-            let post = (item as? NewsPostRowItem) ?? (item as? NewsPostFeedbackRowItem)?.restoring
-            guard let post, post.hasPayload else { continue }
-            images.replace(row: key, specs: post.imageSpecs)
-            tiles[key] = post.galleryTileNames
-        }
         lock.lock()
-        for (key, names) in tiles { rowState[key, default: RowEphemeral()].galleryImages = names }
         for (stableId, key) in snapshot.keyMap where keys[stableId] == nil { keys[stableId] = key }
         nextKey = max(nextKey, snapshot.nextKey)
         for (key, item) in snapshot.retained { items[key] = item }
@@ -1151,7 +898,7 @@ final class NewsFeedRows {
             lock.unlock()
             return false
         }
-        let galleries = rowState.compactMap { $0.value.galleryImages?.isEmpty == false ? $0.key : nil }
+        let galleries = rowState.compactMap { ($0.value.drawn ?? $0.value.restored)?.tiles.isEmpty == false ? $0.key : nil }
         let layout = items.values.lazy.compactMap { ($0 as? NewsPostRowItem)?.context.layout }.first
         lock.unlock()
         if layout == .minimisize { return false }
@@ -1172,6 +919,7 @@ final class NewsFeedRows {
                 item.arguments.recordReadActivity()
                 self.galleryMoved?()
             } else if id == self.scrollId {
+                self.releaseRows()
                 self.scrolled?()
             }
         }

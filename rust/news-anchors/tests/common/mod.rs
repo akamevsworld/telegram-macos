@@ -1,7 +1,7 @@
 //! One line of words is one case; compare.py's Swift program reads the same lines and prints the same answers.
 use std::str::SplitWhitespace;
 use telegram_news_anchors::{
-    Frame, ModeAnchor, ModeSwitch, Parked, Rows, Scroll, Update, Waiting, anchor_through, ends, holds, reading_row,
+    Frame, ModeAnchor, Parked, Rows, Scroll, Update, Waiting, anchor_through, ends, holds, landing, reading_row,
 };
 
 fn word<'a>(words: &mut SplitWhitespace<'a>) -> &'a str {
@@ -54,7 +54,7 @@ fn name(scroll: Scroll) -> String {
     }
 }
 
-/// count, then (id, height, key) of every row, how many of them are placed, and the total height
+/// count, then (id, height, key) of every row, and how many of them are placed
 fn rows(words: &mut SplitWhitespace) -> (Rows, Vec<Option<i64>>) {
     let (mut ids, mut heights, mut keys, mut offsets) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for _ in 0..count(words) {
@@ -67,7 +67,7 @@ fn rows(words: &mut SplitWhitespace) -> (Rows, Vec<Option<i64>>) {
         offsets.push(y);
         y += height;
     }
-    (Rows::new(ids, heights, offsets, y).expect("rows"), keys)
+    (Rows::new(ids, heights, offsets).expect("rows"), keys)
 }
 
 fn mode_anchor(words: &mut SplitWhitespace) -> ModeAnchor {
@@ -101,15 +101,9 @@ pub fn answer(line: &str) -> String {
             }));
         }
         "M" => {
-            let (before, _) = rows(words);
-            let offset = float(words);
-            let switch = ModeSwitch::new(&before, offset);
-            let (after, keys) = rows(words);
+            let (rows, keys) = rows(words);
             let anchor = (int(words) == 1).then(|| mode_anchor(words));
-            let landing = switch.landing(&after, &keys, anchor, &frame(words));
-            out.push(pair(landing.position));
-            out.push(bits(landing.top));
-            out.push(format!("{},{}", bits(landing.build.start), bits(landing.build.end)));
+            out.push(pair(landing(&rows, &keys, anchor)));
         }
         "R" => {
             let first = count(words);

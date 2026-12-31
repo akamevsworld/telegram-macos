@@ -48,7 +48,6 @@ pub struct Pacing {
     pub settles_at: f64,
     republish_cost: f64,
     republished_at: f64,
-    pub fill_cost: f64,
 }
 
 impl Pacing {
@@ -63,10 +62,6 @@ impl Pacing {
 
     pub fn republish_delay(&self, now: f64) -> f64 {
         larger(self.republished_at + larger(FRAME, self.republish_cost * 1.5), self.settles_at) - now
-    }
-
-    pub fn fill_delay(&self, now: f64) -> f64 {
-        larger(larger(FRAME, self.fill_cost * 1.5), self.settles_at - now)
     }
 }
 

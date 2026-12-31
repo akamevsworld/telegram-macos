@@ -2,12 +2,10 @@
 
 mod anchor;
 mod rows;
-mod switch;
 mod waiting;
 
-pub use anchor::{ModeAnchor, Scroll, Update, anchor_through, ends, holds, reading_row};
+pub use anchor::{ModeAnchor, Scroll, Update, anchor_through, ends, holds, landing, reading_row};
 pub use rows::{Frame, Rows};
-pub use switch::{Landing, ModeSwitch};
 pub use waiting::{Parked, Waiting};
 
 // Swift's `max(a, b)` and `min(a, b)`, which differ from `f64::max` for NaN and signed zeros.

@@ -128,16 +128,6 @@ final class NewsListRowsTests: XCTestCase {
         XCTAssertEqual(waiting.firstRow(endingAfter: 1000), 3)
     }
 
-    func testARowThatGrewIsFoundBeforeTheRowsArePlacedAgain() {
-        let rows = NewsListRows.placed([100, 100, 100])
-        func overlapping(_ top: CGFloat, _ bottom: CGFloat) -> [String] { rows.overlapping(top ..< bottom).map { "\($0.stableId)" } }
-        XCTAssertEqual([overlapping(100, 200), overlapping(99, 201), overlapping(300, 400), overlapping(-50, 0)], [["1"], ["0", "1", "2"], [], []])
-        (rows.items[0] as? NewsTestRow)?.tall = 250
-        XCTAssertEqual(overlapping(210, 240), ["0", "2"])
-        XCTAssertEqual(overlapping(250, 260), ["2"])
-        XCTAssertEqual(NewsListRows().overlapping(0 ..< 100).count, 0)
-    }
-
     func testNewRowsAreAnimatedInUnbrokenRuns() {
         let rows = NewsListRows.placed([10, 20, 30, 40, 50])
         func runs(_ ids: [AnyHashable], _ bottom: CGFloat?) -> [[String]] { rows.runs(of: ids, startingBefore: bottom).map { $0.map { "\($0.stableId)" } } }
@@ -171,23 +161,7 @@ final class NewsListRowsTests: XCTestCase {
 
     func testAHeldRowStaysInsideTheScrollLimits() {
         let rows = NewsListRows.placed([300, 300, 300])
-        XCTAssertEqual(rows.scrollOffset(showing: 300, at: 150, in: frame), 250)
-        XCTAssertEqual(rows.scrollOffset(showing: 0, at: 150, in: frame), 0)
-        XCTAssertEqual(rows.scrollOffset(showing: 600, at: 0, in: frame), 620)
-        XCTAssertEqual(NewsListRows.placed([50]).scrollOffset(showing: 40, at: 0, in: frame), 0)
         XCTAssertEqual([(300, 150), (0, 150), (600, 0), (0.1, 0)].map { rows.documentOffset(showing: $0.0, at: $0.1, in: frame) }, [150, -100, 520, 0.1])
         XCTAssertEqual(NewsListRows.placed([50]).documentOffset(showing: 40, at: 0, in: frame), -100)
-    }
-
-    func testAMergeLandsOnTheHeldRowOrOnTheRequestedEnd() {
-        var rows = NewsListRows.placed([300, 200, 100])
-        rows.apply(.change(inserted: [(0, NewsTestRow("new", 50))]))
-        XCTAssertFalse(rows.isPlaced)
-        XCTAssertEqual(rows.landingTop(.top, held: ("1", 120), viewportTop: 77, in: frame), 330)
-        XCTAssertEqual(rows.landingTop(.top, held: ("gone", 120), viewportTop: 77, in: frame), 0)
-        XCTAssertEqual(rows.landingTop(.bottom("1"), held: nil, viewportTop: 77, in: frame), 250)
-        XCTAssertEqual(rows.landingTop(.bottom("gone"), held: nil, viewportTop: 77, in: frame), 77)
-        XCTAssertEqual(rows.landingTop(.keep, held: nil, viewportTop: 77, in: frame), 77)
-        XCTAssertEqual(rows.landingTop(.saveVisible, held: nil, viewportTop: 77, in: frame), 77)
     }
 }

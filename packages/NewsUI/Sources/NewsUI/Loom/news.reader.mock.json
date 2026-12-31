@@ -2,6 +2,20 @@
   "width": 900,
   "height": 700,
   "scenarios": {
+    "drawnPost": {
+      "state": {
+        "rows": [{"key": 5, "rev": 1, "kind": "post", "height": 200}, {"key": 6, "rev": 1, "kind": "post", "height": 90}]
+      },
+      "libraries": {
+        "app.rowData": {"value": {"key": 5, "kind": "post", "mode": "expanded", "height": 200, "x": {"nameH": 18, "columnW": 526, "body": {"source": "news-body:5", "y": 34, "w": 526, "h": 60}, "hasMore": false, "moreTitle": "", "moreY": 0, "moreClip": 0}}}
+      }
+    },
+    "releasedPost": {
+      "state": {
+        "rows": [{"key": 5, "rev": 1, "kind": "post", "height": 200}, {"key": 6, "rev": 1, "kind": "post", "height": 90}]
+      },
+      "libraries": {"app.rowData": {"value": null}}
+    },
     "pending": {
       "state": {
         "joiningPost": 74,

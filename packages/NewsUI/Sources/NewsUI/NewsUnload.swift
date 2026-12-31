@@ -11,8 +11,6 @@ enum NewsUnload {
     static let enabled = false
     static let delay: Double = 180
     #endif
-    static let teardownMargin: Double = 5
-    static let band: CGFloat = 0.5
 }
 
 struct NewsFeedListSnapshot {
@@ -24,13 +22,6 @@ struct NewsFeedListSnapshot {
     let anchor: LoomView.LoomScrollPosition?
     let scrollOffset: CGFloat
     let topIdentity: String?
-
-    var fullRecords: Int {
-        records.reduce(0) { count, record in
-            guard case let .record(fields) = record, fields["kind"]?.asString != "stub" else { return count }
-            return count + 1
-        }
-    }
 }
 
 struct NewsReaderSnapshot {

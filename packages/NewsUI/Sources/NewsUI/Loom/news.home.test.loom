@@ -110,9 +110,6 @@ test "a click on the current run re-focuses the post being read" {
     set(reading: ["identity": "a2", "avatar": "peer:10", "fraction": 0.3, "jump": false])
     handle("change", args: ["reading"])
     expect(state("readingOrdinal") == 1)
-    handle("channelHover", args: [1, true])
-    advance(700)
-    expectCall("newsHome.prepareChannel", args: ["a2"])
     tap("channel_r_a1")
     expectCall("newsHome.jumpToPost", args: ["a2"])
 }
@@ -159,8 +156,8 @@ test "the channel list stays lazy and scrolls section headers with their rows un
     expect(element("channelsEdge").frame.y == element("channelsScroll").frame.y)
 }
 
-test "evicted home rows still list their runs and keep the reading position through header stubs" {
-    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "stub", "height": 300, "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "2h", "status": "", "statusIcon": ""], ["key": 3, "kind": "stub", "height": 300], ["key": 4, "kind": "stub", "height": 300, "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "4h", "status": "", "statusIcon": ""]])
+test "rows that carry only a header list their runs and keep the reading position" {
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "height": 300, "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "2h", "status": "", "statusIcon": ""], ["key": 3, "kind": "gap", "height": 300], ["key": 4, "kind": "post", "height": 300, "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "4h", "status": "", "statusIcon": ""]])
     handle("change", args: ["data"])
     expect(element("channel_r_a1").exists)
     expect(element("channel_r_b1").exists)
@@ -226,11 +223,11 @@ test "Added keeps the first date order and the feed order within recurring secti
     expect(listHeight == 294)
 }
 
-test "channel ranks keep feed order through repeated runs and header stubs" {
+test "channel ranks keep feed order through repeated runs and rows without a post" {
     set(width: 330, height: 800, data: ["hasReader": true], rows0: [
         ["key": 4, "kind": "post", "identity": "first", "avatar": "peer:10", "name": "Ten"],
-        ["key": 3, "kind": "stub", "identity": "second", "avatar": "peer:10", "name": "Ten", "height": 200],
-        ["key": 9, "kind": "stub", "height": 300],
+        ["key": 3, "kind": "post", "identity": "second", "avatar": "peer:10", "name": "Ten", "height": 200],
+        ["key": 9, "kind": "gap", "height": 300],
         ["key": 8, "kind": "post", "identity": "other", "avatar": "peer:1", "name": "One"],
         ["key": 2, "kind": "post", "identity": "third", "avatar": "peer:10", "name": "Ten"],
         ["key": 7, "kind": "post", "identity": "again", "avatar": "peer:1", "name": "One"]
@@ -253,7 +250,7 @@ test "a tap during a pending prepend follows the visible channel even before row
     set(rows0: [
         ["key": 3, "kind": "post", "identity": "c1", "avatar": "peer:30", "name": "Gamma"],
         ["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha"],
-        ["key": 2, "kind": "stub", "identity": "b1", "avatar": "peer:20", "name": "Beta", "height": 300]
+        ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "height": 300]
     ])
     handle("change", args: ["rows0"])
     expect(!element("channel_r_c1").exists)
@@ -301,7 +298,7 @@ test "channel ranks survive a page switch with a second multi-post run" {
     set(width: 330, height: 800, data: ["hasReader": true], rows0: [
         ["key": 1, "kind": "post", "identity": "a", "avatar": "peer:10"],
         ["key": 2, "kind": "post", "identity": "b", "avatar": "peer:10"],
-        ["key": 3, "kind": "stub", "identity": "c", "avatar": "peer:20", "height": 200],
+        ["key": 3, "kind": "post", "identity": "c", "avatar": "peer:20", "height": 200],
         ["key": 4, "kind": "post", "identity": "d", "avatar": "peer:10"],
         ["key": 5, "kind": "post", "identity": "e", "avatar": "peer:10"],
         ["key": 6, "kind": "post", "identity": "f", "avatar": "peer:20"]
@@ -368,7 +365,7 @@ test "Added treats exactly an hour as past Now and groups by local midnight" {
         ["key": 1, "kind": "post", "identity": "recent", "avatar": "peer:10", "date": 176401],
         ["key": 2, "kind": "post", "identity": "midnight", "avatar": "peer:20", "date": 176400],
         ["key": 3, "kind": "post", "identity": "before", "avatar": "peer:30", "date": 176399],
-        ["key": 4, "kind": "stub", "identity": "old", "avatar": "peer:40", "date": 89999, "height": 180]
+        ["key": 4, "kind": "post", "identity": "old", "avatar": "peer:40", "date": 89999, "height": 180]
     ])
     handle("opened")
     expect(channelList[0].key == "h_now" && channelList[2].key == "h_today")

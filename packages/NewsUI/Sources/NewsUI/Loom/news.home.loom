@@ -108,7 +108,7 @@ func pinchAnchor(top, extent, bottom) = extent > 0 ? (top + extent - bottom) / 2
 
 func wideList() = data.hasReader == true
 
-func currentPosts() = filter(page == 1 ? rows1 : rows0, r => r.kind == "post" || (r.kind == "stub" && r.identity != nil))
+func currentPosts() = filter(page == 1 ? rows1 : rows0, r => r.kind == "post")
 
 func channelRank(positions, start, lo, hi) {
     let mid = floor((lo + hi) / 2)
@@ -503,26 +503,13 @@ on channel(key) {
 on channelPost(ordinal) {
     if ordinal < 0 || ordinal >= count(postIdentities) { return }
     let identity = postIdentities[ordinal]
-    if identity != nil && any(filterEq(pageRows(), "identity", identity), row => row.kind == "post" || row.kind == "stub") {
+    if identity != nil && any(filterEq(pageRows(), "identity", identity), row => row.kind == "post") {
         if ordinal != readingOrdinal {
             readingJump = true
             jumpLock = true
             debounce("readingJump", 0.3) { emit("readingUnlock") }
         }
         newsHome.jumpToPost(identity)
-    }
-}
-
-on channelHover(key, hovering) {
-    if hovering {
-        debounce("prepareChannel", 0.1) { emit("prepareChannelPost", key) }
-    }
-}
-
-on prepareChannelPost(key) {
-    let ordinal = channelTarget(key)
-    if ordinal >= 0 && ordinal < count(postIdentities) && postIdentities[ordinal] != nil {
-        newsHome.prepareChannel(postIdentities[ordinal])
     }
 }
 
@@ -752,7 +739,6 @@ component NewsChannelRow(c, ordinal, unread, now = 0, w = -1) {
         .opacity(read ? 0.6 : 1).animation(duration: 0.25, curve: "easeInOut")
         .frame(height: 50).fillWidth().pressScale(0.99).pressOpacity(1)
         .accessibility(c.name, role: "button", selected: current ? true : nil)
-        .onHover { emit("channelHover", c.rowKey, hovering) }
         .onTap { emit("channel", c.rowKey) }.id("channel_\(c.key)")
 }
 

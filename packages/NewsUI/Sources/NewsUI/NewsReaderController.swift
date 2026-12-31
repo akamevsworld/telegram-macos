@@ -13,7 +13,6 @@ final class NewsReaderController {
     private static let cacheLimitPerPage = 400
     private static let jumpGuard: CFTimeInterval = 0.05
     private static let landingHoldDuration: Double = 1.5
-    private static let bandMargin: CGFloat = 60
     private static let landingInset: CGFloat = 12
     private static let latestDuration: Double = 0.4
     private static let shadowBudget: CFTimeInterval = 0.006
@@ -156,7 +155,7 @@ final class NewsReaderController {
         self.model = model
         let images = NewsRowImages(fallback: model.avatars)
         feeds = NewsHomeFeeds(context: context, arguments: arguments, surface: surface, pages: pages, avatars: model.avatars, images: images, isActive: { [front] tab in front.page == tab })
-        for (index, page) in pages.enumerated() {
+        for page in pages {
             page.feed.rows.share(avatars: model.avatars, images: images)
             page.feed.rows.accountMedia = (context as? LoomUIContextProviding)?.loomMedia
             model.pullToRefresh?.attach(page, baseInset: 0)
@@ -183,7 +182,6 @@ final class NewsReaderController {
                 model.trackAddedReading(activity: true)
                 model.updatePill(animated: true)
             }
-            page.feed.onTeardown = { [preparers] in newsReaderQueue.async { preparers[index].dropCachedRows() } }
         }
         feeds.openPost = { [weak self] scope, item in
             guard let self else { return true }
@@ -228,7 +226,6 @@ final class NewsReaderController {
         let size = self.size
         let visibleIdentities = self.visibleIdentities
         let firstVisible = self.firstVisible
-        let readingIdentity = self.readingIdentity
         let warm = self.warm
         let pageAnchors = self.pageAnchors
         var basis: [Int: WarmBasis] = [:]
@@ -238,7 +235,7 @@ final class NewsReaderController {
         let firstPreparedSignalled = self.firstPreparedSignalled
 
         func preparePage(_ page: Int, entries: [NewsEntry], feed: Int, appearance: Appearance, mode: NewsDisplayMode,
-                         anchor: String?, near: String?, visible: Set<String>, bandAnchor: String?, restoreEnabled: Bool) -> (prepared: NewsReaderPrepared, elapsed: Double)? {
+                         anchor: String?, near: String?, visible: Set<String>, restoreEnabled: Bool) -> (prepared: NewsReaderPrepared, elapsed: Double)? {
             let started = ProcessInfo.processInfo.systemUptime
             let restoreAnchor = restoreEnabled ? restores.with { $0[page] } : nil
             var priority = NewsReaderPriority()
@@ -247,8 +244,7 @@ final class NewsReaderController {
             priority.near = near
             priority.identities = visible
             let currentSize = size.with { $0 }
-            let band = NewsReaderBand(anchor: bandAnchor, visible: visible, screen: currentSize.height)
-            guard let prepared = preparers[page].prepare(entries, appearance: appearance, feed: feed, priority: priority, band: band, initialSize: currentSize) else {
+            guard let prepared = preparers[page].prepare(entries, appearance: appearance, feed: feed, priority: priority, initialSize: currentSize) else {
                 return nil
             }
             if restoreAnchor != nil { _ = restores.modify { var p = $0; p[page] = nil; return p } }
@@ -279,7 +275,7 @@ final class NewsReaderController {
             let near = firstVisible.with { $0 }
             let visible = visibleIdentities.with { $0 }
             guard let primary = preparePage(current, entries: entries, feed: feed, appearance: appearance, mode: state.readerMode,
-                                            anchor: selection?.identity, near: near, visible: visible, bandAnchor: readingIdentity.with { $0 } ?? near, restoreEnabled: feed == current) else {
+                                            anchor: selection?.identity, near: near, visible: visible, restoreEnabled: feed == current) else {
                 NewsFeedTrace.log(String(format: "reader prepare mode \(state.readerMode) superseded after %.1f ms", (ProcessInfo.processInfo.systemUptime - prepareStarted) * 1000))
                 return []
             }
@@ -296,7 +292,7 @@ final class NewsReaderController {
             let saved = pageAnchors.with { $0[other] }
             let warmNear = saved ?? requested?.anchor
             if let secondary = preparePage(other, entries: newsEntries(state, tab: other == 1 ? .added : .recommended, reader: true), feed: other, appearance: appearance, mode: state.readerMode,
-                                           anchor: requested?.anchor ?? saved, near: warmNear, visible: [], bandAnchor: warmNear, restoreEnabled: true) {
+                                           anchor: requested?.anchor ?? saved, near: warmNear, visible: [], restoreEnabled: true) {
                 let w = secondary.prepared
                 NewsFeedTrace.log("reader warm page \(other) for \(warmReason) updated \(w.update.updated.count) inserted \(w.update.inserted.count) deleted \(w.update.deleted.count) created \(w.created) pending \(w.pending) \(String(format: "%.1f", secondary.elapsed)) ms")
                 results.append(Prepared(prepared: w, page: other, warm: true, selection: nil, mode: state.readerMode, reason: warmReason))
@@ -672,18 +668,18 @@ final class NewsReaderController {
         let feed = frontPage.feed
         guard feed.count > 0, !feed.isDormant, feed.frame.height > 0 else { return }
         shadowRunning = true
-        let band = NewsReaderBand(anchor: readingIdentity.with { $0 } ?? firstVisible.with { $0 }, visible: visibleIdentities.with { $0 }, screen: feed.frame.height)
+        let anchor = readingIdentity.with { $0 } ?? firstVisible.with { $0 }
         let page = front.page
         let preparer = preparers[page]
         let size = self.size.with { $0 }
         newsReaderQueue.async { [weak self] in
-            let shadow = preparer.prepareOtherMode(band: band, budget: Self.shadowBudget, initialSize: size)
+            let shadow = preparer.prepareOtherMode(anchor: anchor, budget: Self.shadowBudget, initialSize: size)
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.shadowRunning = false
                 self.lastShadow = shadow
                 if shadow.measured > 0 || shadow.pending > 0 {
-                    NewsFeedTrace.log(String(format: "reader shadow measured %d pending %d rows %d payloads %d %.1f ms", shadow.measured, shadow.pending, shadow.rows, shadow.payloads, shadow.ms))
+                    NewsFeedTrace.log(String(format: "reader shadow measured %d pending %d rows %d %.1f ms", shadow.measured, shadow.pending, shadow.rows, shadow.ms))
                 }
                 if shadow.pending > 0 { self.scheduleShadow(after: shadow.measured > 0 ? Self.shadowPause : Self.shadowBackoff) }
             }
@@ -738,13 +734,11 @@ final class NewsReaderController {
         let anchor = readingPostRow(probe: offset + readingLine.line(at: offset) + shift).flatMap { row in
             feed.modeAnchor(stableId: row.stableId, line: feed.contentInsets.top + readingLine.line(at: offset) + shift, keepsTop: readingHold != nil)
         }
-        let snapshots = pages.map { $0.feed.takeSnapshot(headers: false) }
-        let kept = Set(snapshots.compactMap { $0 }.flatMap { $0.retained.values.map(\.stableId) })
+        let snapshots = pages.map { $0.feed.takeSnapshot() }
         let preparers = self.preparers
         newsReaderQueue.async {
-            let released = preparers.reduce(0) { $0 + $1.releasePayloads(keeping: kept) }
             let dropped = preparers.reduce(0) { $0 + $1.dropOtherMode() }
-            NewsFeedTrace.log("reader unload released \(released) cached payloads, kept \(kept.count) rows, dropped \(dropped) other-mode rows")
+            NewsFeedTrace.log("reader unload dropped \(dropped) other-mode rows")
         }
         return NewsReaderSnapshot(pages: snapshots, pills: pages.map(\.unreadAbove), size: size.with { $0 }, front: front.page, feed: shownFeed ?? front.page, mode: screen?.currentState["mode"], reading: readingValue, readingAnchor: anchor, rows: NewsReaderRows(preparers: preparers, generation: generation))
     }
@@ -981,16 +975,6 @@ final class NewsReaderController {
         jumpToPost(identity: identity)
     }
 
-    func prepareChannelJump(identity: String) {
-        let feed = frontPage.feed
-        guard !isJumping, let (_, scroll) = Self.scrollView(of: feed), scroll.frame.height > 0,
-              let target = feed.allItems.first(where: { Self.isPostRow($0) && $0.feedPost?.identity == identity }),
-              let targetIndex = feed.index(of: target) else { return }
-        let viewport = scroll.frame.height
-        let finalTop = max(0, feed.rectOf(index: targetIndex).minY - landingInset(feed, at: targetIndex)) - feed.contentInsets.top
-        feed.prefetchPayloads(documentRange: (finalTop - viewport) ..< (finalTop + viewport * 2))
-    }
-
     private func landingInset(_ feed: NewsFeedList, at index: Int) -> CGFloat {
         guard let target = feed.item(at: index) as? NewsPostRowItem, target.isExpanded,
               let previous = feed.item(at: index - 1) as? NewsPostRowItem, previous.isExpanded else { return Self.landingInset }
@@ -1024,25 +1008,13 @@ final class NewsReaderController {
         let jumpDuration = view.value(of: "jumpDuration")?.asDouble ?? 0
         let animates = jumpDuration > 0 && view.value(of: "reduceMotion")?.isTruthy == false && abs(modelTravel) > 0.5
         if animates { feed.holdAvatarsWithRows(until: ProcessInfo.processInfo.systemUptime + jumpDuration) }
-        let margin = Self.bandMargin
-        let finalBand = (modelFinal - margin) ..< (modelFinal + viewport + margin)
-        var restBand: Range<CGFloat>?
-        if !animates || abs(modelTravel) <= viewport {
-            feed.realize(documentRange: (min(currentScroll, modelFinal) - margin) ..< (max(currentScroll, modelFinal) + viewport + margin))
-        } else {
-            let start = modelTravel > 0 ? modelFinal - viewport : modelFinal + viewport
-            feed.prefetchPayloads(documentRange: finalBand)
-            feed.realize(documentRange: (start - margin) ..< (start + viewport + margin))
-            restBand = finalBand
-        }
-        let firstMs = (ProcessInfo.processInfo.systemUptime - started) * 1000
         let laidTop = feed.laidOutTop(index: targetIndex)
         let targetTop = laidTop ?? modelTop
         let finalScroll = finalOffset(top: targetTop)
         if let laidTop, abs(laidTop - modelTop) > 0.5 { NewsFeedTrace.log("jump target laid out \(Int(laidTop - modelTop)) pt from the model") }
         let travel = finalScroll - currentScroll
         let stretch = animates && abs(travel) > 0.5 ? min(abs(travel), viewport) : 0
-        NewsFeedTrace.log("jump build 0 rows \(String(format: "%.1f", firstMs)) ms travel \(Int(travel)) stretch \(Int(stretch))")
+        NewsFeedTrace.log("jump travel \(Int(travel)) stretch \(Int(stretch))")
         let duration = stretch > 0.5 ? jumpDuration : 0
         let hold = duration > 0 ? duration + (view.value(of: "motionSettle")?.asDouble ?? 0) : 0
         jumpUntil = ProcessInfo.processInfo.systemUptime + max(hold, Self.jumpGuard)
@@ -1064,14 +1036,9 @@ final class NewsReaderController {
         let landingReading = readingAt(scrollOffset: finalScroll, jump: true)
         NewsFeedTrace.log("jump reading \(landingReading) final \(finalScroll) model \(scroll.scrollOffset.y)")
         NewsFeedTrace.log("jump pass \(NewsFeedTrace.ms(from: started)) ms")
-        DispatchQueue.main.async { [weak self, weak feed] in
-            guard let self, let feed, self.jumpSerial == serial else { return }
-            let restStarted = ProcessInfo.processInfo.systemUptime
-            Platform.current.compositor.begin(animated: nil)
-            if let restBand { feed.realize(documentRange: restBand) }
-            if self.isJumping { self.publishReading(landingReading) }
-            Platform.current.compositor.commit()
-            NewsFeedTrace.log("jump rest \(NewsFeedTrace.ms(from: restStarted)) ms")
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.jumpSerial == serial, self.isJumping else { return }
+            self.publishReading(landingReading)
         }
         let stableId = target.stableId
         jumpTimer.schedule(after: hold) { [weak self] in self?.jumpEnded(stableId) }
@@ -1173,10 +1140,6 @@ final class NewsReaderController {
     private func ensureLandedRows(attempt: Int) {
         let feed = frontPage.feed
         guard let (view, scroll) = Self.scrollView(of: feed), scroll.frame.height > 0 else { return }
-        let top = feed.documentOffset.y
-        feed.realize(documentRange: top ..< top + feed.frame.height)
-        let landed = feed.realizeLandedStubs()
-        if landed.stubs + landed.stale > 0 { NewsFeedTrace.log("jump landed on \(landed.stubs) stub rows and \(landed.stale) stale rows, attempt \(attempt)") }
         let unrendered = feed.renderUnrenderedVisibleRows()
         if unrendered > 0 { NewsFeedTrace.log("jump landed on \(unrendered) unrendered rows, attempt \(attempt)") }
         let missing = feed.unrealizedVisibleRows()

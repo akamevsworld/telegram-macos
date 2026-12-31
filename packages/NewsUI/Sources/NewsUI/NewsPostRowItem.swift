@@ -166,8 +166,8 @@ final class NewsPostRowItem: NewsRow {
     let nameText: String
     private var compactBodyStorage: NewsCompactBodyContent?
     private var cachedCompactBody: NewsCompactBodyContent? {
-        payloadLock.lock()
-        defer { payloadLock.unlock() }
+        measureLock.lock()
+        defer { measureLock.unlock() }
         return compactBodyStorage
     }
 
@@ -176,8 +176,8 @@ final class NewsPostRowItem: NewsRow {
             return cached
         }
         let built = NewsPostRowItem.makeCompactBody(post)
-        payloadLock.lock()
-        defer { payloadLock.unlock() }
+        measureLock.lock()
+        defer { measureLock.unlock() }
         let body = compactBodyStorage ?? built
         compactBodyStorage = body
         return body
@@ -189,32 +189,18 @@ final class NewsPostRowItem: NewsRow {
     let feedback: NewsPostRowFeedback?
     let badgePeer: EnginePeer
     var galleryOffset: CGFloat = 0
-    private var measuredHeight: CGFloat = 24
-    private var measuredWidth: CGFloat?
     private var measuredReadLayout: NewsReadMetricsLayout?
-    private let payloadLock = NSLock()
-    private var payload: NewsPostRowPayload?
-    private(set) var headerHeight: CGFloat = NewsPostRowItem.avatarSize
-    private(set) var compactTextSize: CGSize = .zero
-    private(set) var galleryBand: (top: CGFloat, height: CGFloat) = (0, 0)
+    private let measureLock = NSLock()
+    private var latestMeasure: NewsPostRowMeasure?
 
-    var currentPayload: NewsPostRowPayload? {
-        payloadLock.lock()
-        defer { payloadLock.unlock() }
-        return payload
+    var measure: NewsPostRowMeasure? {
+        measureLock.lock()
+        defer { measureLock.unlock() }
+        return latestMeasure
     }
 
-    var hasPayload: Bool {
-        currentPayload != nil
-    }
-
-    var payloadWidth: CGFloat? {
-        payloadLock.lock()
-        defer { payloadLock.unlock() }
-        return measuredWidth
-    }
-
-    var expandedLayout: NewsExpandedPostLayout? { currentPayload?.expandedLayout }
+    var expandedLayout: NewsExpandedPostLayout? { measure?.expandedLayout }
+    var galleryBand: (top: CGFloat, height: CGFloat) { expandedLayout.map { ($0.galleryY, $0.gallerySize.height) } ?? (0, 0) }
     var isExpanded: Bool { post.displayMode == .expanded }
     var isReader: Bool { isExpanded && post.locksDisplayMode }
 
@@ -292,15 +278,20 @@ final class NewsPostRowItem: NewsRow {
     }
 
     override func makeSize(_ width: CGFloat = .greatestFiniteMagnitude) -> Bool {
-        guard measuredWidth != width else { return true }
+        let previous = measure
+        guard previous?.width != width else { return true }
         if NewsFeedTrace.enabled, Thread.isMainThread {
-            NewsFeedTrace.log("row measure main \(post.identity) from \(measuredWidth.map { "\($0)" } ?? "none") to \(width) reader \(isReader) expanded \(isExpanded)")
+            NewsFeedTrace.log("row measure main \(post.identity) from \(previous.map { "\($0.width)" } ?? "none") to \(width) reader \(isReader) expanded \(isExpanded)")
         }
-        attachPayload(makePayload(width: width))
-        return true
+        let made = measured(width: width)
+        measureLock.lock()
+        latestMeasure = made
+        measuredReadLayout = nil
+        measureLock.unlock()
+        return super.makeSize(width)
     }
 
-    func makePayload(width: CGFloat) -> NewsPostRowPayload {
+    private func measured(width: CGFloat) -> NewsPostRowMeasure {
         let sizeStarted = ProcessInfo.processInfo.systemUptime
         var expandedLayout: NewsExpandedPostLayout?
         let height: CGFloat
@@ -325,52 +316,8 @@ final class NewsPostRowItem: NewsRow {
             height = NewsRowMeasurement.compactHeight(header: max(Self.avatarSize, nameHeight), body: body.isEmpty ? nil : compactTextSize.height,
                                                        hasFile: !NewsPostFile.items(post).isEmpty, thumbnail: hasThumbnail, layout: compactLayout)
         }
-        let partsStarted = ProcessInfo.processInfo.systemUptime
-        let measure = NewsPostRowMeasure(width: width, height: height, headerHeight: max(NewsPostRowItem.avatarSize, nameHeight),
-                                         nameHeight: nameHeight, compactTextSize: compactTextSize, expandedLayout: expandedLayout)
-        let parts = makeRecordParts(measure)
-        let payload = NewsPostRowPayload(measure: measure, parts: parts)
-        if NewsFeedTrace.enabled {
-            NewsFeedTrace.log("parts \(post.identity) main \(Thread.isMainThread) \(NewsFeedTrace.ms(from: partsStarted, digits: 3)) ms size \(NewsFeedTrace.ms(from: sizeStarted, to: partsStarted, digits: 3)) ms")
-        }
-        return payload
-    }
-
-    func attachPayload(_ payload: NewsPostRowPayload) {
-        let measure = payload.measure
-        payloadLock.lock()
-        self.payload = payload
-        measuredWidth = measure.width
-        measuredHeight = measure.height
-        headerHeight = measure.headerHeight
-        compactTextSize = measure.compactTextSize
-        galleryBand = measure.expandedLayout.map { ($0.galleryY, $0.gallerySize.height) } ?? (0, 0)
-        measuredReadLayout = nil
-        payloadLock.unlock()
-        _ = super.makeSize(measure.width)
-    }
-
-    @discardableResult
-    func buildPayload(width: CGFloat, reason: String) -> NewsPostRowPayload {
-        let started = ProcessInfo.processInfo.systemUptime
-        let made = makePayload(width: width)
-        attachPayload(made)
-        NewsFeedTrace.log(String(format: "payload main %@ %.2f ms %@", post.identity, (ProcessInfo.processInfo.systemUptime - started) * 1000, reason))
-        return made
-    }
-
-    func releasePayload() {
-        payloadLock.lock()
-        let released = payload
-        payload = nil
-        measuredReadLayout = nil
-        payloadLock.unlock()
-        guard let released else { return }
-        #if DEBUG
-        if NewsPostRowPayload.checksRoundTrip {
-            checkRoundTrip(released)
-        }
-        #endif
+        return NewsPostRowMeasure(width: width, height: height, headerHeight: max(NewsPostRowItem.avatarSize, nameHeight),
+                                  nameHeight: nameHeight, compactTextSize: compactTextSize, expandedLayout: expandedLayout)
     }
 
     private var readMetricsLayout: NewsExpandedPostLayout {
@@ -450,7 +397,7 @@ final class NewsPostRowItem: NewsRow {
     }
 
     override var height: CGFloat {
-        return measuredHeight
+        return measure?.height ?? 24
     }
 
     var accessibilityLabel: String {

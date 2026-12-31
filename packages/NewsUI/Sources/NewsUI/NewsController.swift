@@ -270,7 +270,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         if let readerScreen, readerScreen.isLoaded(), readerScreen.view.hostWindow != nil { return }
         let started = ProcessInfo.processInfo.systemUptime
         let lists = model.lists.map(\.feed).filter { !$0.headersOnly }
-        let snapshots = lists.map { $0.takeSnapshot(headers: true) }
+        let snapshots = lists.map { $0.takeSnapshot() }
         let readerSnapshot = reader?.snapshot()
         if reader != nil, readerSnapshot == nil { NewsFeedTrace.log("unload skipped: reader busy"); return }
         readerScreen?.loomView?.stopSources()
@@ -284,7 +284,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         if readerSnapshot != nil { LoomScreenSource.bundled(id: "news.reader", bundle: .module).prepareDocumentOffMain() }
         LoomCaches.relieveAllocatorSoon(after: 1)
         let all = (snapshots + (readerSnapshot?.pages ?? [])).compactMap { $0 }
-        NewsFeedTrace.log("unload \(NewsFeedTrace.ms(from: started)) ms lists \(all.map { "\($0.records.count)/\($0.fullRecords)/\($0.retained.count)" }.joined(separator: " "))")
+        NewsFeedTrace.log("unload \(NewsFeedTrace.ms(from: started)) ms lists \(all.map { "\($0.records.count)/\($0.retained.count)" }.joined(separator: " "))")
     }
 
     private func mountPendingHome() {
@@ -334,8 +334,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
                 guard let self else { return }
                 _ = LoomScreens.open("news.settings", context: self.context, native: ["model": self.model], presentation: .modal)
             },
-            jumpToPost: { [weak self] in self?.reader?.jumpToPost(identity: $0) },
-            prepareChannel: { [weak self] in self?.reader?.prepareChannelJump(identity: $0) }
+            jumpToPost: { [weak self] in self?.reader?.jumpToPost(identity: $0) }
         )
         model.onStartTab = { [weak self] index in
             guard let self else { return }

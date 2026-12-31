@@ -86,6 +86,13 @@ pub fn ends(
     is_placed || is_near_top || is_gone || (max_offset > 0.0 && scroll_offset >= max_offset - 0.5)
 }
 
+/// The key and screen offset of the anchored row after the mode changed.
+pub fn landing(rows: &Rows, keys: &[Option<i64>], anchor: Option<ModeAnchor>) -> Option<(i64, f64)> {
+    let anchor = anchor?;
+    let index = rows.index(anchor.id)?;
+    Some((keys.get(index).copied().flatten()?, anchor.top(rows.heights[index])))
+}
+
 pub(crate) fn top_row(rows: &Rows, document_offset: f64, top_inset: f64) -> Option<(usize, f64)> {
     let index = rows.first_row_below(document_offset + top_inset + 0.5)?;
     Some((index, rows.offsets[index] - document_offset))

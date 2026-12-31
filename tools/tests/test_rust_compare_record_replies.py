@@ -91,7 +91,7 @@ class RecordingRepliesTests(unittest.TestCase):
             def answers(cmd, **kwargs):
                 side = "rust" if cmd[0] == "cargo" else "swift"
                 calls.append(side)
-                output = "a\nb\norder c\n" if side == "swift" else "a\nb\nc\n"
+                output = "a\nb\nc\n"
                 if fault == side + "-unterminated":
                     output = output[:-1]
                 elif fault == side + "-short":
@@ -129,7 +129,7 @@ class RecordingRepliesTests(unittest.TestCase):
         for fault in ("", "swift-crlf"):
             code, fixture, _ = self.run_news(fault)
             self.assertEqual(code, 0)
-            self.assertEqual(fixture, b"one => a\ntwo => b\nthree order => c\n")
+            self.assertEqual(fixture, b"one => a\ntwo => b\nthree => c\n")
 
     def test_media_incomplete_frames_keep_existing_record(self):
         for phase in ("read-swift", "read-rust", "write-swift", "write-rust", "record"):

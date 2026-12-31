@@ -92,19 +92,13 @@ func answer() -> String {
             return "\(a.stableId.base),\(a.screenTop.map(bits) ?? "-"),\(bits(a.line)),\(bits(a.fraction)),\(bits(dy.line)),\(bits(dy.top(height: other)))"
         } ?? "-")
     case "M":
-        let before = rows()
-        let offset = CGFloat(float())
-        let change = NewsModeSwitch(before, documentOffset: offset)
-        let after = rows()
+        let list = rows()
         var anchor: NewsFeedModeAnchor?
         if int() == 1 {
             let id = int(), top = optional(), line = CGFloat(float()), fraction = CGFloat(float())
             anchor = NewsFeedModeAnchor(stableId: AnyHashable(id), screenTop: top, line: line, fraction: fraction)
         }
-        let landing = change.landing(after, anchor: anchor, in: frame(), key: key)
-        out.append(pair(landing.position))
-        out.append(bits(landing.top))
-        out.append("\(bits(landing.build.lowerBound)),\(bits(landing.build.upperBound))")
+        out.append(pair(list.landing(on: anchor, key: key)))
     case "R":
         let first = int()
         let offset = CGFloat(float())
@@ -162,16 +156,13 @@ while let line = readLine() {
 '''
 
 
-FINITE = [False]
-
-
 def raw(value):
     return format(struct.unpack("<Q", struct.pack("<d", value))[0], "x")
 
 
 def number(r, low=-100.0, high=1500.0):
     special = [0.0, -0.0, 0.5, 1.0, -1.0, float("inf"), float("nan"), 1e-300]
-    if r.random() < 0.04 and not FINITE[0]:
+    if r.random() < 0.04:
         return raw(r.choice(special))
     return raw(r.choice([r.uniform(low, high), r.randrange(int(low), int(high)) * 0.5, r.uniform(-1, 2)]))
 
@@ -204,8 +195,6 @@ def screen(r):
 
 def case(r):
     kind = r.choice("AAMMRPW")
-    # A change of mode gets a view of positive height and finite places.
-    FINITE[0] = kind == "M"
     if kind == "A":
         changes = []
         for _ in range(r.randrange(3)):
@@ -216,7 +205,7 @@ def case(r):
                  str(r.randrange(20)), number(r, -50, 600), number(r, -50, 200), str(r.randrange(2))]
     elif kind == "M":
         anchor = f"1 {r.randrange(20)} {optional(r, -200, 800)} {number(r, 0, 800)} {number(r, 0, 1)}" if r.random() < 0.7 else "0"
-        words = [kind, rows(r), number(r, -100, 1500), rows(r), anchor, screen(r)]
+        words = [kind, rows(r), anchor]
     elif kind == "R":
         count = r.randrange(10)
         offsets, y = [], 0.0

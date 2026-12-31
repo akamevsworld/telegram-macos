@@ -108,7 +108,7 @@ final class NewsReaderPreparerTests: XCTestCase {
 
     func testTheFirstPassBuildsOnlyTheWindowAroundTheTopAndLeavesTheRestPending() throws {
         let preparer = preparer()
-        let prepared = try XCTUnwrap(preparer.prepare(NewsReaderPreparerTests.entries(40), appearance: appAppearance, feed: 0, priority: NewsReaderPriority(), band: NewsReaderBand(), initialSize: NewsReaderPreparerTests.size))
+        let prepared = try XCTUnwrap(preparer.prepare(NewsReaderPreparerTests.entries(40), appearance: appAppearance, feed: 0, priority: NewsReaderPriority(), initialSize: NewsReaderPreparerTests.size))
         XCTAssertEqual(prepared.update.inserted.count, NewsReaderPreparer.firstWindow)
         XCTAssertEqual(prepared.pending, 40 - NewsReaderPreparer.firstWindow)
         XCTAssertEqual(made.count, NewsReaderPreparer.firstWindow)
@@ -118,9 +118,9 @@ final class NewsReaderPreparerTests: XCTestCase {
     func testLaterPassesInsertTheRestNearestTheAnchorFirstAsFullRows() throws {
         let preparer = preparer()
         let entries = NewsReaderPreparerTests.entries(40)
-        _ = try XCTUnwrap(preparer.prepare(entries, appearance: appAppearance, feed: 0, priority: NewsReaderPriority(), band: NewsReaderBand(), initialSize: NewsReaderPreparerTests.size))
+        _ = try XCTUnwrap(preparer.prepare(entries, appearance: appAppearance, feed: 0, priority: NewsReaderPriority(), initialSize: NewsReaderPreparerTests.size))
         made = []
-        let prepared = try XCTUnwrap(preparer.prepare(entries, appearance: appAppearance, feed: 0, priority: NewsReaderPriority(), band: NewsReaderBand(), initialSize: NewsReaderPreparerTests.size))
+        let prepared = try XCTUnwrap(preparer.prepare(entries, appearance: appAppearance, feed: 0, priority: NewsReaderPriority(), initialSize: NewsReaderPreparerTests.size))
         XCTAssertEqual(prepared.update.inserted.count, 40 - NewsReaderPreparer.firstWindow)
         XCTAssertTrue(prepared.update.inserted.allSatisfy { $0.1 is FixedRow && $0.1.height == 100 })
         XCTAssertTrue(prepared.update.updated.isEmpty)
@@ -131,24 +131,23 @@ final class NewsReaderPreparerTests: XCTestCase {
     func testAnUnchangedPassReusesEveryRowAndChangesNothing() throws {
         let preparer = preparer()
         let entries = NewsReaderPreparerTests.entries(20)
-        _ = try XCTUnwrap(preparer.prepare(entries, appearance: appAppearance, feed: 0, priority: NewsReaderPriority(), band: NewsReaderBand(), initialSize: NewsReaderPreparerTests.size))
-        _ = try XCTUnwrap(preparer.prepare(entries, appearance: appAppearance, feed: 0, priority: NewsReaderPriority(), band: NewsReaderBand(), initialSize: NewsReaderPreparerTests.size))
+        _ = try XCTUnwrap(preparer.prepare(entries, appearance: appAppearance, feed: 0, priority: NewsReaderPriority(), initialSize: NewsReaderPreparerTests.size))
+        _ = try XCTUnwrap(preparer.prepare(entries, appearance: appAppearance, feed: 0, priority: NewsReaderPriority(), initialSize: NewsReaderPreparerTests.size))
         made = []
-        let prepared = try XCTUnwrap(preparer.prepare(entries, appearance: appAppearance, feed: 0, priority: NewsReaderPriority(), band: NewsReaderBand(), initialSize: NewsReaderPreparerTests.size))
+        let prepared = try XCTUnwrap(preparer.prepare(entries, appearance: appAppearance, feed: 0, priority: NewsReaderPriority(), initialSize: NewsReaderPreparerTests.size))
         XCTAssertTrue(prepared.update.inserted.isEmpty && prepared.update.updated.isEmpty && prepared.update.deleted.isEmpty)
         XCTAssertTrue(made.isEmpty)
     }
 
     func testShadowPreparationResumesAfterItsMinimumBudgetBatch() throws {
         let preparer = preparer()
-        let band = NewsReaderBand(anchor: "post4", visible: [], screen: 800)
-        _ = try XCTUnwrap(preparer.prepare(Self.entries(8), appearance: appAppearance, feed: 0, priority: NewsReaderPriority(), band: band, initialSize: Self.size))
+        _ = try XCTUnwrap(preparer.prepare(Self.entries(8), appearance: appAppearance, feed: 0, priority: NewsReaderPriority(), initialSize: Self.size))
         preparer.noteMerged(.expanded)
-        let first = preparer.prepareOtherMode(band: band, budget: 0, initialSize: Self.size)
+        let first = preparer.prepareOtherMode(anchor: "post4", budget: 0, initialSize: Self.size)
         XCTAssertEqual([first.measured, first.pending, first.rows], [4, 4, 4])
-        let second = preparer.prepareOtherMode(band: band, budget: 0, initialSize: Self.size)
+        let second = preparer.prepareOtherMode(anchor: "post4", budget: 0, initialSize: Self.size)
         XCTAssertEqual([second.measured, second.pending, second.rows], [4, 0, 8])
-        let third = preparer.prepareOtherMode(band: band, budget: 0, initialSize: Self.size)
+        let third = preparer.prepareOtherMode(anchor: "post4", budget: 0, initialSize: Self.size)
         XCTAssertEqual([third.measured, third.pending, third.rows], [0, 0, 8])
     }
 
@@ -158,7 +157,7 @@ final class NewsReaderPreparerTests: XCTestCase {
             _ = generation.modify { $0 + 1 }
             return FixedRow(size, stableId: entry.stableId, height: 100)
         })
-        XCTAssertNil(preparer.prepare(NewsReaderPreparerTests.entries(20), appearance: appAppearance, feed: 0, priority: NewsReaderPriority(), band: NewsReaderBand(), initialSize: NewsReaderPreparerTests.size))
+        XCTAssertNil(preparer.prepare(NewsReaderPreparerTests.entries(20), appearance: appAppearance, feed: 0, priority: NewsReaderPriority(), initialSize: NewsReaderPreparerTests.size))
     }
 
     func testSearchReusesRowsAcrossReordersAndResetsOnNewResults() throws {

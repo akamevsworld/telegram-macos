@@ -1,18 +1,10 @@
-use std::ops::Range;
-use telegram_news_motion::{Edges, Pacing, ReadingMotion, Row, RowReach, ScrollSpeed, Step, Viewport};
+use telegram_news_motion::{Edges, Pacing, ReadingMotion, ScrollSpeed, Step};
 
 fn bits(value: Option<f64>) -> String {
     match value {
         Some(x) if x.is_nan() => "n".into(),
         Some(x) => format!("{:x}", x.to_bits()),
         None => "-".into(),
-    }
-}
-
-fn span(range: &Option<Range<f64>>) -> String {
-    match range {
-        Some(r) => format!("{},{}", bits(Some(r.start)), bits(Some(r.end))),
-        None => "-,-".into(),
     }
 }
 
@@ -23,15 +15,6 @@ fn action(step: Step) -> String {
         Step::Run => "r".into(),
         Step::Place(p) => bits(Some(p)),
     }
-}
-
-fn row(key: i64) -> Row {
-    let top = (key * 20) as f64;
-    Row { key, top, bottom: top + 20.0 }
-}
-
-fn keys(order: Vec<i64>) -> String {
-    order.iter().map(i64::to_string).collect::<Vec<_>>().join(",")
 }
 
 pub fn answer(line: &str) -> String {
@@ -51,13 +34,11 @@ pub fn answer(line: &str) -> String {
             let mut p = Pacing::default();
             p.settle(d);
             p.republished(d, t);
-            p.fill_cost = x;
             out.extend([
                 bits(Some(speed.velocity(t))),
                 bits(Some(speed.velocity(t + d))),
                 speed.has_momentum(t).to_string(),
                 bits(Some(p.republish_delay(t))),
-                bits(Some(p.fill_delay(t))),
             ]);
             let mut edges = Edges::default();
             for now in [d, t, t + 0.05] {
@@ -98,31 +79,6 @@ pub fn answer(line: &str) -> String {
                     m.placed = next;
                 }
             }
-        }
-        "V" => {
-            let v = Viewport::new(x, h, shift).unwrap();
-            let mut r = RowReach::default();
-            r.visible = v.visible();
-            r.build = v.build();
-            r.kept = v.kept(i.is_multiple_of(2));
-            r.leads_down = shift >= 0.0;
-            r.prepare(100.0..150.0, d);
-            let placed = |s: &str| s.split(',').map(|k| row(k.parse().unwrap())).collect::<Vec<_>>();
-            let lazy = placed(fields.next().unwrap());
-            let stubbed = placed(fields.next().unwrap());
-            let rows: Vec<_> = (0..32).map(row).collect();
-            out.extend([
-                span(&r.visible),
-                span(&r.build),
-                span(&r.kept),
-                v.is_near(Row { key: 0, top: y, bottom: y + 20.0 }).to_string(),
-                r.evicts(y, 20.0, t).to_string(),
-                r.is_visible(y, 20.0).to_string(),
-                r.is_outside_build(y, 20.0).to_string(),
-                bits(Some(r.build_distance(y, 20.0))),
-                keys(v.prefetch_order(&rows, |k| k % 4 != 0)),
-                keys(v.fill_order(&lazy, &stubbed, |k| k == 10)),
-            ]);
         }
         _ => unreachable!(),
     }

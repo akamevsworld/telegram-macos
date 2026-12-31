@@ -79,15 +79,6 @@ final class NewsListMotionTests: XCTestCase {
         XCTAssertEqual(pacing.republishDelay(at: 12), -1, accuracy: 1e-9)
     }
 
-    func testAFillWaitsForAFrameItsOwnCostAndTheSettling() {
-        var pacing = NewsListPacing()
-        XCTAssertEqual(pacing.fillDelay(at: 10), 1.0 / 60, accuracy: 1e-9)
-        pacing.fillCost = 0.1
-        XCTAssertEqual(pacing.fillDelay(at: 10), 0.15, accuracy: 1e-9)
-        pacing.settle(until: 11)
-        XCTAssertEqual(pacing.fillDelay(at: 10), 1, accuracy: 1e-9)
-    }
-
     func testAnEdgeIsReachedInTheLastSixthOfTheRows() {
         func edge(_ old: CGFloat, _ new: CGFloat, _ first: Int, _ length: Int = 4, count: Int = 30) -> NewsListEdge? {
             var edges = NewsListEdges()

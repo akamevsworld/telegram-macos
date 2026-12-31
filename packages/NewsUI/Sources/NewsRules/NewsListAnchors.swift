@@ -63,6 +63,11 @@ package extension NewsListRows {
         return topRow(documentOffset: documentOffset, topInset: topInset).flatMap { row in key(row.item).map { ($0, row.screenTop) } }
     }
 
+    func landing(on anchor: NewsFeedModeAnchor?, key: (NewsRow) -> Int?) -> NewsKeyedOffset? {
+        guard let anchor, let item = item(stableId: anchor.stableId), let key = key(item) else { return nil }
+        return (key, anchor.top(height: item.height))
+    }
+
     internal func topRow(documentOffset: CGFloat, topInset: CGFloat) -> (item: NewsRow, screenTop: CGFloat)? {
         firstRow(below: documentOffset + topInset + 0.5).map { (items[$0], offsets[$0] - documentOffset) }
     }
@@ -121,51 +126,5 @@ package struct NewsWaitingUpdates {
     package mutating func take() -> [NewsFeedUpdate] {
         defer { updates = [] }
         return updates
-    }
-}
-
-package struct NewsModeSwitch {
-    private let tops: [CGFloat]
-    private let heights: [CGFloat]
-    private let documentOffset: CGFloat
-
-    package init(_ rows: NewsListRows, documentOffset: CGFloat) {
-        tops = rows.offsets
-        heights = rows.items.map(\.height)
-        self.documentOffset = documentOffset
-    }
-
-    package func landing(_ rows: NewsListRows, anchor: NewsFeedModeAnchor?, in frame: NewsListFrame, key: (NewsRow) -> Int?) -> (position: NewsKeyedOffset?, top: CGFloat, build: Range<CGFloat>) {
-        var position: NewsKeyedOffset?
-        var top = documentOffset + frame.topInset
-        var pivot = tops.indices.first { tops[$0] + heights[$0] > documentOffset } ?? 0
-        if let anchor, let place = rows.place(stableId: anchor.stableId), let key = key(rows.items[place.index]) {
-            let screenTop = anchor.top(height: rows.items[place.index].height)
-            position = (key, screenTop)
-            top = rows.scrollOffset(showing: place.top, at: screenTop, in: frame)
-            pivot = place.index
-        }
-        return (position, top, movedRows(rows, pivot: pivot, to: top - frame.topInset, height: frame.height) ?? top ..< top + frame.height)
-    }
-
-    private func movedRows(_ rows: NewsListRows, pivot: Int, to newOffset: CGFloat, height: CGFloat) -> Range<CGFloat>? {
-        let count = min(tops.count, rows.items.count, rows.offsets.count)
-        guard pivot < count else { return nil }
-        let oldPivot = tops[pivot] - documentOffset
-        let newPivot = rows.offsets[pivot] - newOffset
-        let above = oldPivot - newPivot
-        let below = oldPivot + heights[pivot] - newPivot - rows.items[pivot].height
-        var lower = CGFloat.greatestFiniteMagnitude
-        var upper = -CGFloat.greatestFiniteMagnitude
-        for index in 0 ..< count {
-            let newTop = rows.offsets[index] - newOffset
-            let newHeight = rows.items[index].height
-            let startTop = index == pivot ? oldPivot : newTop + (index < pivot ? above : below)
-            let startHeight = index == pivot ? heights[index] : newHeight
-            guard min(startTop, newTop) < height, max(startTop + startHeight, newTop + newHeight) > 0 else { continue }
-            lower = min(lower, rows.offsets[index])
-            upper = max(upper, rows.offsets[index] + newHeight)
-        }
-        return lower > upper ? nil : lower ..< upper
     }
 }

@@ -308,15 +308,21 @@ test "a long channel name truncates before the post time in the header" {
     expect(element("news_post_time_5").frame.x + element("news_post_time_5").frame.width <= element("news_post_name_5").frame.x + 301)
 }
 
-test "a released post keeps its height and draws a quiet placeholder for its text" {
-    set(rows: [
-        ["key": 5, "kind": "post", "mode": "expanded", "height": 200, "text": [], "textPH": 40,
-         "x": ["nameH": 18, "columnW": 526, "body": ["ph": true, "y": 34, "w": 526, "h": 60], "preview": ["ph": true, "y": 100, "w": 526, "h": 80], "hasMore": false, "moreTitle": "", "moreY": 0, "moreClip": 0]]
-    ])
-    expect(element("news_post_body_5").exists)
+test "a row draws the post that the app gives for its key and revision" {
+    scenario("drawnPost")
+    expectCall("app.rowData", args: [5, 1])
+    expect(element("news_row_5").frame.height == 200)
     expect(element("news_post_body_5").frame.height == 60)
-    expect(element("news_post_preview_5").exists)
-    expect(!element("news_post_body_text_5").exists)
+    set(rows: [["key": 5, "rev": 2, "kind": "post", "height": 200]])
+    expectCall("app.rowData", args: [5, 2])
+    expect(element("news_post_body_5").exists)
+}
+
+test "a row that the app has no post for keeps its place" {
+    scenario("releasedPost")
+    expect(element("news_row_5").frame.height == 200)
+    expect(element("news_row_6").frame.y - element("news_row_5").frame.y == 200)
+    expect(!element("news_post_body_5").exists)
 }
 
 test "a post the reader lands on gets the sweeping wave, the wash and the glowing border run instead of the fresh lens" {
@@ -487,11 +493,11 @@ test "keeps the menu for a locked protected reader post from a joined channel" {
     expectCall("ui.toast", args: ["Copied to Clipboard"])
 }
 
-test "keeps consecutive measured post and placeholder rows at the same offsets" {
+test "keeps consecutive measured posts and a row without its post at the same offsets" {
     set(rows: [
-        ["key": 101, "kind": "post", "mode": "compact", "height": 118, "width": 600, "header": 18, "textPH": 48, "thumb": "", "files": [["name": "report.pdf"]]],
-        ["key": 102, "kind": "post", "mode": "compact", "height": 96, "width": 600, "header": 18, "textPH": 0, "thumb": "testPhoto", "files": []],
-        ["key": 103, "kind": "stub", "height": 126],
+        ["key": 101, "kind": "post", "mode": "compact", "height": 118, "width": 600, "header": 18, "text": [["text": "Report"]], "thumb": "", "files": [["name": "report.pdf"]]],
+        ["key": 102, "kind": "post", "mode": "compact", "height": 96, "width": 600, "header": 18, "thumb": "testPhoto", "files": []],
+        ["key": 103, "rev": 1, "kind": "post", "height": 126],
         ["key": 104, "kind": "post", "mode": "expanded", "height": 126, "reader": true, "x": ["nameH": 18, "columnW": 526, "body": ["source": "news-body:104", "w": 526, "h": 60, "y": 26]]]
     ])
     expect(element("news_row_101").frame.height == 118)

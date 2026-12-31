@@ -36,7 +36,6 @@ package struct NewsListPacing {
     package var settlesAt: TimeInterval = 0
     private var republishCost: TimeInterval = 0
     private var republishedAt: TimeInterval = 0
-    package var fillCost: TimeInterval = 0
 
     package init() {}
 
@@ -49,10 +48,6 @@ package struct NewsListPacing {
 
     package func republishDelay(at now: TimeInterval) -> TimeInterval {
         max(republishedAt + max(Self.frameInterval, republishCost * Self.idleShare), settlesAt) - now
-    }
-
-    package func fillDelay(at now: TimeInterval) -> TimeInterval {
-        max(Self.frameInterval, fillCost * Self.idleShare, settlesAt - now)
     }
 }
 

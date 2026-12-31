@@ -3,6 +3,7 @@ import Foundation
 import InAppSettings
 import InputDataUI
 import LoomCore
+import LoomTelegram
 import LoomTelegramAPI
 import TelegramCore
 import LoomUI
@@ -11,7 +12,7 @@ import SwiftSignalKit
 import TelegramContext
 import PlatformServices; import FoundationUtils
 
-public final class NewsHomeFeeds {
+public final class NewsHomeFeeds: LoomRowDataSource {
     private static var live: [() -> NewsHomeFeeds?] = []
     public static func dropTarget(in window: PlatformWindow, atWindowPoint point: NSPoint) -> (message: EngineRawMessage, chat: EngineRawPeer, rect: NSRect)? {
         guard let hit = window.host(at: point) else { return nil }
@@ -70,6 +71,8 @@ public final class NewsHomeFeeds {
         }
         return scope == 2 ? search?.rows : nil
     }
+
+    public func rowData(key: Int, revision: Int) -> Value { rows(forKey: key)?.rowData(key: key, revision: revision) ?? .null }
 
     func attach(view: LoomView) {
         surface.view = view
@@ -262,15 +265,15 @@ public final class NewsHomeFeeds {
 
 final class NewsFeedHost: LoomScreenLibrary, LoomAppDataHost {
     private let feeds: NewsHomeFeeds, actions: NewsHomeActions, state: Signal<Value, NoError>?, reading: NewsReadingChannel?, viewed: NewsViewedStore?
-    private let openSettings: (() -> Void)?, jumpToPost: ((String) -> Void)?, prepareChannel: ((String) -> Void)?, prepareMode: (() -> Void)?, readerMatches: ((String, @escaping (Value) -> Void) -> () -> Void)?
+    private let openSettings: (() -> Void)?, jumpToPost: ((String) -> Void)?, prepareMode: (() -> Void)?, readerMatches: ((String, @escaping (Value) -> Void) -> () -> Void)?
 
-    init(feeds: NewsHomeFeeds, actions: NewsHomeActions, state: Signal<Value, NoError>? = nil, reading: NewsReadingChannel? = nil, viewed: NewsViewedStore? = nil, openSettings: (() -> Void)? = nil, jumpToPost: ((String) -> Void)? = nil, prepareChannel: ((String) -> Void)? = nil, prepareMode: (() -> Void)? = nil, readerMatches: ((String, @escaping (Value) -> Void) -> () -> Void)? = nil) {
+    init(feeds: NewsHomeFeeds, actions: NewsHomeActions, state: Signal<Value, NoError>? = nil, reading: NewsReadingChannel? = nil, viewed: NewsViewedStore? = nil, openSettings: (() -> Void)? = nil, jumpToPost: ((String) -> Void)? = nil, prepareMode: (() -> Void)? = nil, readerMatches: ((String, @escaping (Value) -> Void) -> () -> Void)? = nil) {
         self.feeds = feeds; self.actions = actions; self.state = state; self.reading = reading; self.viewed = viewed
-        self.openSettings = openSettings; self.jumpToPost = jumpToPost; self.prepareChannel = prepareChannel; self.prepareMode = prepareMode; self.readerMatches = readerMatches
+        self.openSettings = openSettings; self.jumpToPost = jumpToPost; self.prepareMode = prepareMode; self.readerMatches = readerMatches
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
-        (screen.media, screen.layers, screen.images, screen.hostTextRegistry) = (feeds.media, NewsRefreshDropMedia.layers, feeds.imageSource, feeds.hostText)
+        (screen.media, screen.layers, screen.images, screen.hostTextRegistry, screen.libraries) = (feeds.media, NewsRefreshDropMedia.layers, feeds.imageSource, feeds.hostText, .rowData(feeds))
     }
 
     func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
@@ -296,7 +299,6 @@ final class NewsFeedHost: LoomScreenLibrary, LoomAppDataHost {
         case let .newsHomeSearchResponder(responder): actions.searchResponder?(responder)
         case .newsHomeOpenSettings: openSettings?()
         case let .newsHomeJumpToPost(identity): jumpToPost?(identity)
-        case let .newsHomePrepareChannel(identity): prepareChannel?(identity)
         case .newsHomeChannelsReplaced: reading?.channelsReplaced()
         case .newsHomeRevealReading: reading?.revealReading()
         default: feeds.perform(request)

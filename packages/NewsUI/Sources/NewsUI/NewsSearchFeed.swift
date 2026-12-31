@@ -39,7 +39,6 @@ final class NewsSearchFeed {
         }
         rows.scrolled = { [weak self] in
             guard let self else { return }
-            self.realizeVisibleStubs()
             self.refreshStickyAvatars()
             guard self.tracksReading else { return }
             self.track(active: true, activity: true)
@@ -53,7 +52,6 @@ final class NewsSearchFeed {
         items.set(signal.startStrict(next: { [weak self] update in
             guard let self else { return }
             self.currentItems = update.items
-            self.updateViewport(scrollsToTop: update.scrollsToTop)
             self.keys = .list(self.rows.update(update.items, width: self.size.with { $0.width }))
             self.publish?(self.keys)
             self.syncStickyAvatars()
@@ -80,22 +78,7 @@ final class NewsSearchFeed {
         }
     }
 
-    private func updateViewport(scrollsToTop: Bool = false) {
-        let height = max(size.with { $0.height }, 1)
-        let top = scrollsToTop ? 0 : max(0, rows.view?.scrollElement(id: rows.scrollId)?.scrollOffset.y ?? 0)
-        rows.reach.visible = max(0, top - height / 2) ..< top + height * 1.5
-    }
-
-    private func realizeVisibleStubs() {
-        guard !rows.stubbedKeys.isEmpty else { return }
-        let previous = rows.reach.visible
-        updateViewport()
-        guard rows.reach.visible != previous, applyRows() else { return }
-        rows.view?.updateNow()
-    }
-
     private func applyRows() -> Bool {
-        updateViewport()
         let updated = Value.list(rows.update(currentItems, width: size.with { $0.width }))
         guard updated != keys else { return false }
         keys = updated

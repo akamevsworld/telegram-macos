@@ -256,34 +256,14 @@ func newsAddedScroll(_ state: NewsState) -> NewsScroll {
     return .bottom(post.identity)
 }
 
-private let newsFarRowScreens: CGFloat = 6
-
-private func newsScrollStartsAtTop(_ scroll: NewsScroll) -> Bool {
-    switch scroll {
-    case .initial, .top:
-        return true
-    case .keep, .bottom:
-        return false
-    }
-}
-
-func prepareTransition(left: [AppearanceWrapperEntry<NewsEntry>], right: [AppearanceWrapperEntry<NewsEntry>], initialSize: NSSize, arguments: NewsArguments, scroll: NewsScroll, preservesPrepends: Bool, releasesFar: Bool = true) -> NewsFeedUpdate {
+func prepareTransition(left: [AppearanceWrapperEntry<NewsEntry>], right: [AppearanceWrapperEntry<NewsEntry>], initialSize: NSSize, arguments: NewsArguments, scroll: NewsScroll, preservesPrepends: Bool = true) -> NewsFeedUpdate {
     let (diff, feedScroll) = newsChanges(left: left, right: right, scroll: scroll, preservesPrepends: preservesPrepends) { $0.entry.changeRow }
     let makeRow: (AppearanceWrapperEntry<NewsEntry>) -> NewsRow = { entry in
         let row = entry.entry.row(arguments, initialSize: initialSize)
         _ = row.makeSize(initialSize.width)
         return row
     }
-    let releasesFarRows = releasesFar && left.isEmpty && initialSize.height > 0 && newsScrollStartsAtTop(scroll)
-    var rowTop: CGFloat = 0
-    let inserted = diff.inserted.map { entry -> (Int, NewsRow) in
-        let row = makeRow(entry.1)
-        if releasesFarRows, rowTop > initialSize.height * newsFarRowScreens, let post = row as? NewsPostRowItem {
-            post.releasePayload()
-        }
-        rowTop += row.height
-        return (entry.0, row)
-    }
+    let inserted = diff.inserted.map { ($0.0, makeRow($0.1)) }
     let updated = diff.updated.map { ($0.0, makeRow($0.1)) }
     return NewsFeedUpdate(deleted: diff.deleted, inserted: inserted, updated: updated, scroll: feedScroll)
 }

@@ -671,7 +671,7 @@ final class NewsFeedModel {
         pendingTransitions.removeAll()
     }
 
-    private func makeTransition(tab: NewsTab, initialSize: Atomic<NSSize>, arguments: NewsArguments, restoring: Bool, releasesFar: Bool,
+    private func makeTransition(tab: NewsTab, initialSize: Atomic<NSSize>, arguments: NewsArguments, restoring: Bool,
                                 plan: @escaping (NewsState, [AppearanceWrapperEntry<NewsEntry>]?, Bool) -> (scroll: NewsScroll, preservesPrepends: Bool)) -> Signal<(NewsFeedUpdate, NewsModeStage?), NoError> {
         let previous = Atomic<[AppearanceWrapperEntry<NewsEntry>]?>(value: nil)
         let isRestoring = Atomic<Bool>(value: restoring)
@@ -680,7 +680,7 @@ final class NewsFeedModel {
             let entries = newsEntries(state, tab: tab, sidebar: standalone).map { AppearanceWrapperEntry(entry: $0, appearance: appearance) }
             let left = previous.swap(entries)
             let p = plan(state, left, isRestoring.swap(false))
-            let update = prepareTransition(left: left ?? [], right: entries, initialSize: initialSize.with { $0 }, arguments: arguments, scroll: p.scroll, preservesPrepends: p.preservesPrepends, releasesFar: releasesFar)
+            let update = prepareTransition(left: left ?? [], right: entries, initialSize: initialSize.with { $0 }, arguments: arguments, scroll: p.scroll, preservesPrepends: p.preservesPrepends)
             return (update, state.modeStage)
         }
         |> deliverOnMainQueue
@@ -694,12 +694,12 @@ final class NewsFeedModel {
         let addedPreviousSkeleton = Atomic<Bool>(value: restoring && (current.addedJumping || current.reloading == .added))
         let forYouScrolledToTop = self.forYouScrolledToTop
 
-        let forYou = makeTransition(tab: .recommended, initialSize: initialSize, arguments: arguments, restoring: restoring, releasesFar: true) { state, left, restores in
+        let forYou = makeTransition(tab: .recommended, initialSize: initialSize, arguments: arguments, restoring: restoring) { state, left, restores in
             let showsSkeleton = (state.reloading == .recommended) && !forYouPreviousSkeleton.swap(state.reloading == .recommended)
             let scroll: NewsScroll = restores ? .keep : (left?.isEmpty != false ? .initial : (showsSkeleton ? .top : .keep))
             return (scroll, !forYouScrolledToTop.with { $0 })
         }
-        let added = makeTransition(tab: .added, initialSize: initialSize, arguments: arguments, restoring: restoring, releasesFar: false) { state, left, restores in
+        let added = makeTransition(tab: .added, initialSize: initialSize, arguments: arguments, restoring: restoring) { state, left, restores in
             let prevReposition = addedPreviousReposition.swap(state.addedReposition)
             let skeleton = state.addedJumping || state.reloading == .added
             let showsSkeleton = skeleton && !addedPreviousSkeleton.swap(skeleton)

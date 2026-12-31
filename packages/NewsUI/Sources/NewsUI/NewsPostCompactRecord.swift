@@ -90,7 +90,7 @@ extension NewsPostRowItem {
     var compactLayoutFrames: (text: CGRect, thumbnail: CGRect?) {
         let inset = compactLayout.inset
         let top = compactLayout.padding
-        let text = CGRect(origin: CGPoint(x: inset, y: top + headerHeight + 4), size: compactTextSize)
+        let text = CGRect(origin: CGPoint(x: inset, y: top + (measure?.headerHeight ?? Self.avatarSize) + 4), size: measure?.compactTextSize ?? .zero)
         let thumbnail = hasThumbnail ? CGRect(x: width - inset - compactLayout.side, y: top, width: compactLayout.side, height: compactLayout.side) : nil
         return (text, thumbnail)
     }
@@ -108,22 +108,6 @@ extension NewsPostRowItem {
             return (peer.id.toInt64(), nil, size)
         }
         return PremiumStatusControl.badge(peer._asPeer()).map { (nil, $0.rawValue, size) }
-    }
-
-    var imageSpecs: [String: NewsRowImages.Spec] {
-        currentRecordParts.imageSpecs
-    }
-
-    var galleryTileNames: [String] {
-        currentRecordParts.galleryTileNames
-    }
-
-    private var currentRecordParts: NewsPostRecordParts {
-        let payload = currentPayload ?? buildPayload(width: payloadWidth ?? width, reason: "record")
-        if payload.parts.matches(width: payload.measure.width) {
-            return payload.parts
-        }
-        return makeRecordParts(payload.measure)
     }
 
     func headerFields(showsSelection: Bool = true) -> [String: Value] {
@@ -144,7 +128,9 @@ extension NewsPostRowItem {
         return fields
     }
 
-    func makeRecordParts(_ measure: NewsPostRowMeasure) -> NewsPostRecordParts {
+    func record(key: Int, times: NewsPostRowTimes, avatar: String, state: NewsPostRowState, texts: NewsDrawnPostTexts?) -> NewsPostRowRecord {
+        let started = NewsFeedTrace.enabled ? ProcessInfo.processInfo.systemUptime : 0
+        guard let measure else { return NewsPostRowRecord(value: .null, images: [:], tiles: []) }
         let expandedMode = isExpanded
         let thumbnail = expandedMode ? nil : thumbnailImage
         var specs: [String: NewsRowImages.Spec] = [:]
@@ -154,7 +140,6 @@ extension NewsPostRowItem {
         var fields = headerFields()
         let compactText = expandedMode ? nil : compactBody
         fields["text"] = compactText?.spans ?? .list([])
-        fields["textPH"] = .double(0)
         if post.translating { fields["translating"] = .double(Double(measure.compactTextSize.height)) }
         if !expandedMode { fields["compact"] = compactLayout.value }
         fields["fontSize"] = .double(Double(theme.fontSize))
@@ -175,9 +160,6 @@ extension NewsPostRowItem {
         fields["reader"] = .bool(post.locksDisplayMode)
         fields["cardMatch"] = isReader ? .string(NewsPostFeedbackRowItem.cardMatch(post.identity)) : .null
         let gallery = (expandedMode || hasThumbnail) ? post.galleryItems : []
-        let expanded = expandedMode ? measure.expandedLayout.map { layout in
-            expandedParts(layout, gallery: gallery, statusWidth: fields["statusW"] ?? .null, nameHeight: measure.nameHeight, specs: &specs)
-        } : nil
         let sharesMedia: Bool
         if isReader {
             sharesMedia = false
@@ -186,11 +168,28 @@ extension NewsPostRowItem {
         } else {
             sharesMedia = false
         }
-        return NewsPostRecordParts(width: measure.width, themeIdentity: ObjectIdentifier(theme), imageSpecs: specs,
-                                   fields: fields, sharesMedia: sharesMedia, expanded: expanded)
+        let shares = sharesMedia && state.firstTileVisible
+        var tiles: [String] = []
+        fields["key"] = .int(key)
+        fields["thumbMatch"] = .string(shares ? "news_media_\(key)" : "news_thumb_\(key)")
+        fields["avatar"] = .string(avatar)
+        fields["hides"] = .bool(hidesSeparator || state.fresh.map { !$0.last } ?? false)
+        fields["fadeAt"] = .double(times.fade)
+        fields["appearAt"] = .double(state.cascade?.at ?? feedback?.appearTime ?? 0)
+        fields["appearDelay"] = .double(state.cascade?.delay ?? NewsFeedbackTiming.appearDelay)
+        fields["morphing"] = .bool(state.morphing)
+        fields["quiet"] = .bool(state.quiet)
+        fields["switches"] = .int(state.switches)
+        fields["fresh"] = state.fresh?.value ?? .null
+        fields["x"] = expandedMode ? measure.expandedLayout.map { layout in
+            expandedValue(layout, key: key, gallery: gallery, statusWidth: fields["statusW"] ?? .null, nameHeight: measure.nameHeight, shares: shares, state: state, texts: texts, specs: &specs, tiles: &tiles)
+        } ?? .null : .null
+        if NewsFeedTrace.enabled { NewsFeedTrace.log("record \(post.identity) \(NewsFeedTrace.ms(from: started, digits: 3)) ms") }
+        return NewsPostRowRecord(value: .record(LoomRecord(fields)), images: specs, tiles: tiles)
     }
 
-    private func expandedParts(_ layout: NewsExpandedPostLayout, gallery: [(EngineMessage, EngineMedia)], statusWidth: Value, nameHeight: CGFloat, specs: inout [String: NewsRowImages.Spec]) -> NewsPostExpandedParts {
+    private func expandedValue(_ layout: NewsExpandedPostLayout, key: Int, gallery: [(EngineMessage, EngineMedia)], statusWidth: Value, nameHeight: CGFloat, shares: Bool, state: NewsPostRowState, texts: NewsDrawnPostTexts?,
+                               specs: inout [String: NewsRowImages.Spec], tiles: inout [String]) -> Value {
         var fields: [String: Value] = [:]
         fields["nameH"] = .double(Double(nameHeight))
         fields["columnW"] = .double(Double(layout.columnWidth))
@@ -204,27 +203,35 @@ extension NewsPostRowItem {
         fields["gridW"] = .double(Double(layout.gallerySize.width))
         fields["username"] = isReader ? post.peer.addressName.flatMap { $0.isEmpty ? nil : Value.string($0) } ?? .null : .null
         fields["moreInline"] = moreInlineValue(layout)
-        let tiles = tileParts(layout, gallery: gallery, specs: &specs)
+        let made = tileValues(layout, key: key, gallery: gallery, shares: shares, specs: &specs)
+        fields["tiles"] = .list(made.map(\.value))
+        tiles = made.map(\.name)
         let files = layout.files.enumerated().map { index, file in
             let thumbnail = file.thumbnail(account: context.account)
             if let thumbnail {
                 specs[thumbnail.name] = thumbnail.spec
             }
-            return file.value(id: index, thumb: thumbnail?.name ?? "")
+            let value = file.value(id: index, thumb: thumbnail?.name ?? "")
+            guard let progress = state.files[index], case var .record(row) = value else { return value }
+            row["progress"] = .double(progress)
+            return .record(row)
         }
         fields["files"] = files.isEmpty ? .null : .record(LoomRecord([
             "y": .double(Double(layout.filesY)),
             "rows": .list(files),
         ]))
         fields["actions"] = actionsValue(layout)
-        return NewsPostExpandedParts(fields: fields, tiles: tiles.map(\.fields), tileNames: tiles.map(\.name),
-                                     mount: layout.body?.mountKey(recommendation: post.recommendation(for: post.message.id), surface: post.surface), body: drawnBodyValue(layout), bodyFrame: layout.bodyFrame,
-                                     previewFrame: layout.preview == nil ? nil : layout.previewFrame, preview: drawnPreviewValue(layout),
-                                     reactions: layout.reactions?.chips.map { ($0, chipFields($0)) }, reactionsY: layout.reactionsY)
+        fields["body"] = drawnBodyValue(layout, texts: texts) ?? layout.body.map { slotValue(source: "news-body:\(key)", mount: $0.mountKey(recommendation: post.recommendation(for: post.message.id), surface: post.surface), frame: layout.bodyFrame) } ?? .null
+        fields["preview"] = drawnPreviewValue(layout, texts: texts) ?? .null
+        fields["avatarMode"] = .string(state.avatar.mode.rawValue)
+        fields["avatarX"] = .double(Double(state.avatar.x))
+        fields["bar"] = isReader ? .record(LoomRecord(["burst": state.burst?.value ?? .null, "motion": .bool(!NewsMorphMotion.reducesMotion)])) : .null
+        fields["reactions"] = layout.reactions.map { reactionsValue($0.chips, y: layout.reactionsY, state: state) } ?? .null
+        return .record(LoomRecord(fields))
     }
 
-    private func tileParts(_ layout: NewsExpandedPostLayout, gallery: [(EngineMessage, EngineMedia)], specs: inout [String: NewsRowImages.Spec]) -> [(fields: [String: Value], name: String)] {
-        var tiles: [(fields: [String: Value], name: String)] = []
+    private func tileValues(_ layout: NewsExpandedPostLayout, key: Int, gallery: [(EngineMessage, EngineMedia)], shares: Bool, specs: inout [String: NewsRowImages.Spec]) -> [(value: Value, name: String)] {
+        var tiles: [(value: Value, name: String)] = []
         tiles.reserveCapacity(min(gallery.count, layout.galleryItems.count))
         for (index, ((message, media), frame)) in zip(gallery, layout.galleryItems).enumerated() {
             let (name, spec) = NewsRowImages.image(account: context.account, message: message, media: media, size: frame.size, fits: isReader)
@@ -245,7 +252,8 @@ extension NewsPostRowItem {
             tile["duration"] = .string(spec.duration)
             tile["protected"] = .bool(spec.isProtected)
             tile["mediaKind"] = .string(spec.mediaKind)
-            tiles.append((tile, name))
+            tile["match"] = .string(index == 0 && shares ? "news_media_\(key)" : "news_tile_\(key)_\(index)")
+            tiles.append((.record(LoomRecord(tile)), name))
         }
         return tiles
     }
@@ -257,8 +265,8 @@ extension NewsPostRowItem {
         return .record(LoomRecord(slot))
     }
 
-    private func drawnBodyValue(_ layout: NewsExpandedPostLayout) -> Value? {
-        guard let body = layout.body, let spans = body.registration?.spans else { return nil }
+    private func drawnBodyValue(_ layout: NewsExpandedPostLayout, texts: NewsDrawnPostTexts?) -> Value? {
+        guard let body = layout.body, let spans = texts?.body else { return nil }
         var fields = layout.bodyFrame.slotFields
         fields["s"] = spans
         fields["tx"] = .double(Double(body.textOrigin.x))
@@ -266,10 +274,10 @@ extension NewsPostRowItem {
         return .record(LoomRecord(fields))
     }
 
-    private func drawnPreviewValue(_ layout: NewsExpandedPostLayout) -> Value? {
-        guard let content = layout.preview, let preview = content.drawnPreview, let registration = content.previewRegistration else { return nil }
+    private func drawnPreviewValue(_ layout: NewsExpandedPostLayout, texts: NewsDrawnPostTexts?) -> Value? {
+        guard let preview = layout.preview?.drawnPreview, let parts = texts?.preview else { return nil }
         var fields = layout.previewFrame.slotFields
-        fields["parts"] = registration.parts
+        fields["parts"] = parts
         fields["under"] = preview.under
         fields["over"] = preview.over
         fields["anchors"] = preview.anchors
@@ -289,10 +297,10 @@ extension NewsPostRowItem {
         return fields
     }
 
-    private func reactionsValue(_ reactions: [(chip: NewsPostReactionChip, fields: [String: Value])], y: CGFloat, state: NewsPostRowState) -> Value {
+    private func reactionsValue(_ reactions: [NewsPostReactionChip], y: CGFloat, state: NewsPostRowState) -> Value {
         let icons = state.reactionIcons
-        let chips: [Value] = reactions.map { chip, prepared in
-            var fields = prepared
+        let chips: [Value] = reactions.map { chip in
+            var fields = chipFields(chip)
             fields["concealed"] = .bool(state.concealedReaction == chip.id)
             switch chip.reaction {
             case .builtin:
@@ -338,80 +346,12 @@ extension NewsPostRowItem {
         return .record(LoomRecord(fields))
     }
 
-    private func expandedValue(_ parts: NewsPostExpandedParts, key: Int, shares: Bool, state: NewsPostRowState) -> Value {
-        var fields = parts.fields
-        fields["body"] = parts.body ?? (parts.mount.map { slotValue(source: "news-body:\(key)", mount: $0, frame: parts.bodyFrame) } ?? .null)
-        fields["preview"] = parts.preview ?? .null
-        fields["tiles"] = .list(parts.tiles.enumerated().map { index, tile in
-            var tile = tile
-            tile["match"] = .string(index == 0 && shares ? "news_media_\(key)" : "news_tile_\(key)_\(index)")
-            return .record(LoomRecord(tile))
-        })
-        if !state.files.isEmpty, case let .record(files)? = fields["files"], case let .list(rows)? = files["rows"] {
-            var patched = files.dictionary
-            patched["rows"] = .list(rows.map { row in
-                guard case let .record(fields) = row, let id = fields["id"]?.asInt, let progress = state.files[id] else { return row }
-                var updated = fields.dictionary
-                updated["progress"] = .double(progress)
-                return .record(LoomRecord(updated))
-            })
-            fields["files"] = .record(LoomRecord(patched))
-        }
-        fields["avatarMode"] = .string(state.avatar.mode.rawValue)
-        fields["avatarX"] = .double(Double(state.avatar.x))
-        fields["bar"] = isReader ? .record(LoomRecord(["burst": state.burst?.value ?? .null, "motion": .bool(!NewsMorphMotion.reducesMotion)])) : .null
-        fields["reactions"] = parts.reactions.map { reactionsValue($0, y: parts.reactionsY, state: state) } ?? .null
-        return .record(LoomRecord(fields))
-    }
+}
 
-    func record(key: Int, width: CGFloat, times: NewsPostRowTimes, avatar: String, state: NewsPostRowState) -> Value {
-        let started = NewsFeedTrace.enabled ? ProcessInfo.processInfo.systemUptime : 0
-        let attached = currentPayload
-        let prepared = NewsFeedTrace.enabled && (attached?.parts.matches(width: width > 0 ? width : self.width) ?? false)
-        if width > 0 {
-            _ = makeSize(width)
-        }
-        let value = recordValue(parts: currentRecordParts, key: key, times: times, avatar: avatar, state: state)
-        if NewsFeedTrace.enabled {
-            NewsFeedTrace.log("record \(post.identity) parts \(prepared ? "hit" : (attached == nil ? "restored" : "built")) \(NewsFeedTrace.ms(from: started, digits: 3)) ms")
-        }
-        return value
-    }
-
-    func recordValue(parts: NewsPostRecordParts, key: Int, times: NewsPostRowTimes, avatar: String, state: NewsPostRowState) -> Value {
-        let shares = parts.sharesMedia && state.firstTileVisible
-        var fields = parts.fields
-        let appearAt: Double = state.cascade?.at ?? feedback?.appearTime ?? 0
-        let appearDelay: Double = state.cascade?.delay ?? NewsFeedbackTiming.appearDelay
-        fields["key"] = .int(key)
-        fields["thumbMatch"] = .string(shares ? "news_media_\(key)" : "news_thumb_\(key)")
-        fields["avatar"] = .string(avatar)
-        fields["hides"] = .bool(hidesSeparator || state.fresh.map { !$0.last } ?? false)
-        fields["fadeAt"] = .double(times.fade)
-        fields["appearAt"] = .double(appearAt)
-        fields["appearDelay"] = .double(appearDelay)
-        fields["morphing"] = .bool(state.morphing)
-        fields["quiet"] = .bool(state.quiet)
-        fields["switches"] = .int(state.switches)
-        fields["fresh"] = state.fresh?.value ?? .null
-        fields["x"] = parts.expanded.map { expandedValue($0, key: key, shares: shares, state: state) } ?? .null
-        return .record(LoomRecord(fields))
-    }
-
-    #if DEBUG
-    func checkRoundTrip(_ released: NewsPostRowPayload) {
-        let state = NewsPostRowState()
-        let times = NewsPostRowTimes()
-        let before = recordValue(parts: released.parts, key: 0, times: times, avatar: "", state: state)
-        let light = recordValue(parts: released.parts.released(compactTextHeight: released.measure.compactTextSize.height), key: 0, times: times, avatar: "", state: state)
-        let rebuilt = makePayload(width: released.measure.width)
-        let after = recordValue(parts: rebuilt.parts, key: 0, times: times, avatar: "", state: state)
-        let record = NewsPostRowPayload.withoutHostIdentity(before) == NewsPostRowPayload.withoutHostIdentity(after)
-        let shape = NewsPostRowPayload.shape(before) == NewsPostRowPayload.shape(light)
-        let height = rebuilt.measure.height == released.measure.height
-        NewsFeedTrace.log("payload check \(post.identity) record \(record) shape \(shape) height \(height)")
-    }
-    #endif
+struct NewsPostRowRecord {
+    let value: Value
+    let images: [String: NewsRowImages.Spec]
+    let tiles: [String]
 }
 
 struct NewsPostRowMeasure {
@@ -421,95 +361,4 @@ struct NewsPostRowMeasure {
     let nameHeight: CGFloat
     let compactTextSize: CGSize
     let expandedLayout: NewsExpandedPostLayout?
-}
-
-final class NewsPostRowPayload {
-    let measure: NewsPostRowMeasure
-    let parts: NewsPostRecordParts
-
-    var expandedLayout: NewsExpandedPostLayout? { measure.expandedLayout }
-
-    init(measure: NewsPostRowMeasure, parts: NewsPostRecordParts) {
-        self.measure = measure
-        self.parts = parts
-    }
-
-    #if DEBUG
-    static let checksRoundTrip = ProcessInfo.processInfo.environment["TG_NEWS_PAYLOAD_CHECK"] == "1"
-
-    static func withoutHostIdentity(_ value: Value) -> Value {
-        switch value {
-        case let .list(items):
-            return .list(items.map(withoutHostIdentity))
-        case let .record(record):
-            var fields: [String: Value] = [:]
-            for key in record.keys where key != "gen" && key != "host" {
-                fields[key] = record[key].map(withoutHostIdentity) ?? .null
-            }
-            return .record(LoomRecord(fields))
-        default:
-            return value
-        }
-    }
-
-    static func shape(_ value: Value) -> [String] {
-        guard case let .record(record) = value else { return [] }
-        var keys = record.keys
-        if case let .record(expanded)? = record["x"] {
-            keys += expanded.keys.map { "x." + $0 }
-        }
-        return keys.sorted()
-    }
-    #endif
-}
-
-struct NewsPostRecordParts {
-    let width: CGFloat
-    let themeIdentity: ObjectIdentifier
-    let imageSpecs: [String: NewsRowImages.Spec]
-    fileprivate var fields: [String: Value]
-    fileprivate let sharesMedia: Bool
-    fileprivate var expanded: NewsPostExpandedParts?
-
-    var galleryTileNames: [String] { expanded?.tileNames ?? [] }
-
-    func matches(width: CGFloat) -> Bool {
-        self.width == width && themeIdentity == ObjectIdentifier(theme)
-    }
-
-    func released(compactTextHeight: CGFloat) -> NewsPostRecordParts {
-        var parts = self
-        if case let .list(spans)? = fields["text"], !spans.isEmpty {
-            parts.fields["text"] = .list([])
-            parts.fields["textPH"] = .double(Double(compactTextHeight))
-        }
-        parts.expanded = expanded?.released()
-        return parts
-    }
-}
-
-fileprivate struct NewsPostExpandedParts {
-    let fields: [String: Value]
-    let tiles: [[String: Value]]
-    let tileNames: [String]
-    let mount: String?
-    var body: Value?
-    let bodyFrame: CGRect
-    let previewFrame: CGRect?
-    var preview: Value?
-    let reactions: [(chip: NewsPostReactionChip, fields: [String: Value])]?
-    let reactionsY: CGFloat
-
-    static func placeholder(_ frame: CGRect) -> Value {
-        var fields = frame.slotFields
-        fields["ph"] = .bool(true)
-        return .record(LoomRecord(fields))
-    }
-
-    func released() -> NewsPostExpandedParts {
-        var parts = self
-        parts.body = mount != nil ? NewsPostExpandedParts.placeholder(bodyFrame) : nil
-        parts.preview = previewFrame.map(NewsPostExpandedParts.placeholder)
-        return parts
-    }
 }

@@ -30,25 +30,18 @@ final class NewsFeedList {
     private static let placementWatchDuration: CFTimeInterval = 0.6
     private static let placementWatchInterval: Double = 1.0 / 60.0
     private static let settleAfterWake: CFTimeInterval = 0.05
-    private static let evictIdle: Double = 0.25
-    private static let teardownSlice = 20
     private static let userMomentumWindow: CFTimeInterval = 1.5
-    private static let reliefDelay: Double = 1
-    private static var teardownDelay: Double { NewsUnload.enabled ? NewsUnload.delay + NewsUnload.teardownMargin : 180 }
 
     let rows: NewsFeedRows
     let scrollId: String
     let surface: NewsLoomSurface
     var insetsChanged: (() -> Void)?
-    var onTeardown: (() -> Void)?
     var restoreReading: NewsFeedModeAnchor?
 
     private var layout = NewsListRows()
     private(set) var isDormant = false
-    private(set) var isTornDown = false
     private(set) var isUnloaded = false
     private(set) var isRestoring = false
-    private(set) var fillStats: (passes: Int, fill: Double, layout: Double, maxFill: Double, maxLayout: Double) = (0, 0, 0, 0, 0)
     private(set) var republishCount = 0
     private var lastModeSwitch: CFTimeInterval = -1
 
@@ -71,15 +64,11 @@ final class NewsFeedList {
     private var avatarsRigidGeneration = 0
     private var placedViewportTop: CGFloat?
     private var shiftingProgrammatically = false
-    private var switchRange: Range<CGFloat>?
     private var placementWatchUntil: CFTimeInterval = 0
-    private let prefetcher: NewsPayloadPrefetcher
     private var republishPending = false
     private var pacing = NewsListPacing()
     private var parked = NewsParkedUpdates()
     private var parkedApplyScheduled = false
-    private var lastEvictionTop: CGFloat?
-    private var teardownGeneration = 0
     private var restoreAnchor: LoomView.LoomScrollPosition?
     private var restoreOffset: CGFloat?
     private var restoreHeld = false
@@ -88,28 +77,10 @@ final class NewsFeedList {
     private var userScrollStarted: CFTimeInterval = 0
     private var loggedUnknownMove = false
     private var speed = NewsScrollSpeed()
-    private var reportedPlaceholders = Set<Int>()
     private var momentumMerges = NewsWaitingUpdates()
     private var absorbsScrollShift = false
 
-    private lazy var evictionTimer = NewsDeadlineTimer { [weak self] in
-        guard let self, !self.isParked, let last = self.lastEvictionTop, abs(self.documentOffset.y + self.insets.top - last) > self.frame.height else { return }
-        self.republishRows()
-    }
-    private lazy var teardownTimer = NewsDeadlineTimer { [weak self] in self?.tearDown() }
-    private lazy var reliefTimer: NewsDeadlineTimer = NewsDeadlineTimer { [weak self] in
-        guard let self else { return }
-        if let last = self.speed.sampledAt, PlatformClock.now - last < Self.reliefDelay {
-            self.reliefTimer.schedule(after: Self.reliefDelay)
-            return
-        }
-        LoomCaches.relieveAllocatorSoon(after: 0)
-    }
     private lazy var republishTimer = NewsDeadlineTimer { [weak self] in self?.flushRepublish() }
-    private lazy var fillTimer = NewsDeadlineTimer { [weak self] in
-        guard let self, !self.isParked else { return }
-        self.runFill()
-    }
     private lazy var placementTimer: NewsDeadlineTimer = NewsDeadlineTimer { [weak self] in
         guard let self else { return }
         self.resyncWithDrawnOffset()
@@ -131,8 +102,6 @@ final class NewsFeedList {
         rows = NewsFeedRows(scope: scope, scrollId: scrollId, keyOffset: keyOffset)
         self.scrollId = scrollId
         self.surface = surface
-        prefetcher = NewsPayloadPrefetcher(label: scrollId)
-        prefetcher.delivered = { [weak self] job, payload, elapsed in self?.attachPrefetched(job, payload, elapsed: elapsed) }
         rows.scrolled = { [weak self] in self?.didScroll() }
         rows.republish = { [weak self] in self?.republishRows() }
         rows.galleryMoved = { [weak self] in self?.refreshStickyAvatars() }
@@ -157,8 +126,7 @@ final class NewsFeedList {
     var headersOnly = false {
         didSet {
             guard headersOnly != oldValue else { return }
-            if !isTornDown { rows.dropsAll = headersOnly }
-            if headersOnly { prefetcher.cancel() }
+            rows.headersOnly = headersOnly
             NewsFeedTrace.log("\(scrollId) headers only \(headersOnly)")
             republishRows()
         }
@@ -233,96 +201,30 @@ final class NewsFeedList {
         return (item, top, top + item.height)
     }
 
-    private func viewport(top: CGFloat? = nil, height: CGFloat? = nil) -> NewsListViewport {
-        NewsListViewport(top: top ?? documentOffset.y + insets.top, height: height ?? frame.height, velocity: currentVelocity)
-    }
-
-    private func setReach(top: CGFloat, showing range: Range<CGFloat>? = nil) {
-        let viewport = viewport(top: top)
-        rows.reach.build = range ?? viewport.build
-        rows.reach.visible = range ?? viewport.visible
-        rows.reach.kept = viewport.kept(dormant: isDormant)
-        rows.reach.headHeight = viewport.height
-    }
-
-    private func trimDormant() {
-        guard frame.height > 0, !allItems.isEmpty else { return }
-        NewsFeedTrace.section("trim") {
-            let viewport = viewport()
-            rows.reach.kept = viewport.kept(dormant: isDormant)
-            rows.reach.headHeight = viewport.height
-            let records = rows.update(allItems, width: frame.width)
-            relieveAllocatorAfterRelease()
-            publishKeys(records, onlyIfChanged: true, traced: false)
-        }
-        NewsFeedTrace.log("\(scrollId) trimmed rows \(allItems.count) evicted \(rows.evictedCount)")
-    }
-
     func setDormant(_ dormant: Bool) {
         guard dormant != isDormant else { return }
         isDormant = dormant
-        NewsFeedTrace.log("\(scrollId) dormant \(dormant) pending \(republishPending) parked \(parked.count) placeholders \(rows.stubbedKeys.count)")
-        if dormant {
-            prefetcher.cancel()
-            teardownTimer.schedule(after: Self.teardownDelay)
-            if parked.count == 0, !republishPending { trimDormant() }
+        NewsFeedTrace.log("\(scrollId) dormant \(dormant) pending \(republishPending) parked \(parked.count)")
+        guard !dormant else {
+            rows.releaseRows()
             return
         }
-        teardownTimer.cancel()
-        if isTornDown {
-            isTornDown = false
-            teardownGeneration += 1
-            rows.dropsAll = headersOnly
-            republishPending = true
-            NewsFeedTrace.log("\(scrollId) restore after teardown rows \(allItems.count)")
-        }
-        if parked.count > 0 { applyParked() } else if republishPending { flushRepublish() } else { scheduleFill() }
-        updatePrefetch()
-        DispatchQueue.main.async { [weak self] in self?.updatePrefetch() }
-    }
-
-    private func tearDown() {
-        guard isDormant, !isTornDown, !allItems.isEmpty else { return }
-        isTornDown = true
-        prefetcher.cancel()
-        teardownGeneration += 1
-        let generation = teardownGeneration
-        let ids = allItems.map(\.stableId)
-        var steps: [() -> Void] = stride(from: 0, to: ids.count, by: Self.teardownSlice).map { start in
-            let slice = Array(ids[start ..< min(start + Self.teardownSlice, ids.count)])
-            return { [weak self] in
-                guard let self, generation == self.teardownGeneration, self.isDormant, self.isTornDown else { return }
-                NewsFeedTrace.section("teardown") {
-                    if let dropped = self.rows.drop(slice) { self.publishKeys(dropped, traced: false) }
-                }
-            }
-        }
-        steps.append { [weak self] in
-            guard let self, generation == self.teardownGeneration, self.isDormant, self.isTornDown else { return }
-            self.rows.dropsAll = true
-            NewsFeedTrace.section("teardown") { _ = self.placeStickyAvatars(rebuildsOverlay: true) }
-            self.onTeardown?()
-            NewsFeedTrace.log("\(self.scrollId) teardown rows \(self.allItems.count) released \(self.rows.releasedCount)")
-            self.reliefTimer.schedule(after: Self.reliefDelay)
-        }
-        NewsIdlePasses.run("\(scrollId).teardown", steps)
+        if parked.count > 0 { applyParked() } else { flushRepublish() }
     }
 
     func noteProgrammaticScroll(_ reason: String) {
         scrollReason = (reason, ProcessInfo.processInfo.systemUptime)
     }
 
-    func takeSnapshot(headers: Bool) -> NewsFeedListSnapshot? {
-        guard !isUnloaded, let view, let scroll = feedScroll, let taken = rows.snapshot(band: NewsUnload.band, headers: headers) else { return nil }
+    func takeSnapshot() -> NewsFeedListSnapshot? {
+        guard !isUnloaded, let view, let scroll = feedScroll else { return nil }
+        let taken = rows.snapshot()
         let anchor = view.scrollPosition(of: scroll)
         let top = anchor.flatMap { $0.key.asInt }.flatMap { rows.row(forKey: $0) }?.feedPost?.identity
         return NewsFeedListSnapshot(records: taken.records, avatars: sticky.overlayValue, retained: taken.retained, keyMap: taken.keyMap, nextKey: taken.nextKey, anchor: anchor, scrollOffset: scroll.scrollOffset.y, topIdentity: top)
     }
 
     func unload(retaining retained: [Int: NewsRow]) {
-        teardownTimer.cancel()
-        evictionTimer.cancel()
-        prefetcher.cancel()
         _ = momentumMerges.take()
         clearParkedState()
         if let liveObserver { liveObserver.view.removeLiveScrollObserver(liveObserver.id) }
@@ -333,18 +235,13 @@ final class NewsFeedList {
         lastOffset = 0
         heldDocumentOffset = nil
         placedViewportTop = nil
-        reportedPlaceholders = []
         speed = NewsScrollSpeed()
         publishedWidth = 0
-        isTornDown = false
-        teardownGeneration += 1
-        rows.dropsAll = headersOnly
         sticky.reset()
         rows.unload(retaining: retained)
         isUnloaded = true
         clearRestoreState()
         NewsFeedTrace.log("\(scrollId) unload restore unloaded retained \(retained.count)")
-        reliefTimer.schedule(after: Self.reliefDelay)
     }
 
     func restore(_ snapshot: NewsFeedListSnapshot?) {
@@ -380,46 +277,7 @@ final class NewsFeedList {
         lastOffset = documentOffset.y
     }
 
-    private func relieveAllocatorAfterRelease() {
-        guard rows.releasedCount > 0 else { return }
-        reliefTimer.schedule(after: Self.reliefDelay)
-    }
-
     func firstRow(endingAfter y: CGFloat) -> Int { layout.firstRow(endingAfter: y) }
-
-    private func updatePrefetch() {
-        let viewport = viewport()
-        guard !isDormant, !headersOnly, view?.window != nil, viewport.height > 0, count > 0, layout.isPlaced else {
-            prefetcher.cancel()
-            return
-        }
-        let candidates = viewport.prefetchOrder(layout, wants: Self.awaitsPayload)
-        prefetcher.request(candidates.isEmpty ? [] : rows.payloadJobs(candidates))
-    }
-
-    private static func awaitsPayload(_ row: NewsRow) -> Bool { (row as? NewsPostRowItem)?.hasPayload == false }
-
-    func prefetchPayloads(documentRange: Range<CGFloat>) {
-        guard !isDormant, !headersOnly, count > 0, layout.isPlaced else { return }
-        let candidates = allItems[layout.range(from: documentRange.lowerBound, to: documentRange.upperBound)].filter(Self.awaitsPayload)
-        rows.reach.prepare(documentRange, at: PlatformClock.now)
-        guard !candidates.isEmpty else { return }
-        let jobs = rows.payloadJobs(candidates)
-        NewsFeedTrace.log("\(scrollId) prefetch range \(Int(documentRange.lowerBound))..<\(Int(documentRange.upperBound)) jobs \(jobs.count)")
-        prefetcher.request(jobs)
-    }
-
-    private func attachPrefetched(_ job: NewsPayloadPrefetcher.Job, _ payload: NewsPostRowPayload, elapsed: CFTimeInterval) {
-        guard !isDormant, prefetcher.isWanted(job.item), rows.awaitsPayload(job) else {
-            NewsFeedTrace.log("payload drop \(job.item.post.identity)")
-            return
-        }
-        let height = job.item.height
-        job.item.attachPayload(payload)
-        NewsFeedTrace.log(String(format: "payload bg %@ %.2f ms", job.item.post.identity, elapsed * 1000))
-        if job.item.height != height { recomputeOffsets() }
-        scheduleFill()
-    }
 
     func republishRows() {
         republishPending = true
@@ -437,65 +295,11 @@ final class NewsFeedList {
             let rowsChanged = applyRows()
             let stickyChanged = NewsFeedTrace.section("sticky") { syncStickyAvatars() }
             if rowsChanged || stickyChanged { NewsViewUpdates.shared.request(view) }
-            scheduleFill()
         }
         pacing.republished(from: started, to: ProcessInfo.processInfo.systemUptime)
     }
 
-    private func fillPriority() -> [Int] {
-        let stubbed = rows.stubbedKeys
-        let lazy = rows.lazyKeys
-        guard !stubbed.isEmpty || !lazy.isEmpty else { return [] }
-        return viewport(height: max(frame.height, 1)).fillOrder(lazy: lazy, stubbed: stubbed, place: { [self] in placedRow(key: $0).map { ($0.top, $0.bottom) } }, waits: { [self] in rows.row(forKey: $0).map(Self.awaitsPayload) ?? false })
-    }
-
-    private func scheduleFill() {
-        guard !isParked, !headersOnly, !rows.stubbedKeys.isEmpty || !rows.lazyKeys.isEmpty else { return }
-        fillTimer.scheduleIfIdle(after: pacing.fillDelay(at: ProcessInfo.processInfo.systemUptime))
-    }
-
-    private func runFill() {
-        let priority = fillPriority()
-        guard !priority.isEmpty else { return }
-        let started = ProcessInfo.processInfo.systemUptime
-        let urgent = placedRow(key: priority[0]).map { viewport().isNear(top: $0.top, bottom: $0.bottom) } ?? false
-        let filled: [Value]? = NewsFeedTrace.section("fill") { rows.fill(priority: priority, budget: NewsFeedRows.recordBudget) }
-        let filledAt = ProcessInfo.processInfo.systemUptime
-        correctHeightDrift()
-        if let filled {
-            publishKeys(filled)
-            if urgent { NewsViewUpdates.shared.request(view) }
-        }
-        let ended = ProcessInfo.processInfo.systemUptime
-        pacing.fillCost = ended - started
-        let fillCost = filledAt - started
-        let layoutCost = ended - filledAt
-        fillStats = (fillStats.passes + 1, fillStats.fill + fillCost, fillStats.layout + layoutCost, max(fillStats.maxFill, fillCost), max(fillStats.maxLayout, layoutCost))
-        reportVisiblePlaceholders()
-        scheduleFill()
-    }
-
-    private func reportVisiblePlaceholders() {
-        guard NewsFeedTrace.enabled else { return }
-        let stubbed = rows.stubbedKeys
-        reportedPlaceholders.formIntersection(stubbed)
-        guard !stubbed.isEmpty, view?.window != nil else { return }
-        let top = documentOffset.y + insets.top
-        let bottom = top + frame.height
-        for key in stubbed where !reportedPlaceholders.contains(key) {
-            if let row = placedRow(key: key), row.top < bottom, row.bottom > top {
-                reportedPlaceholders.insert(key)
-                NewsFeedTrace.log(String(format: "placeholder visible key %d velocity %.0f px/s", key, currentVelocity))
-            }
-        }
-    }
-
     private var layoutDocumentY: CGFloat { heldDocumentOffset ?? documentOffset.y }
-
-    private func landingTop(_ scroll: NewsFeedScroll, anchor: LoomView.LoomScrollPosition?) -> CGFloat {
-        let held = anchor.flatMap { anchor in anchor.key.asInt.flatMap { rows.row(forKey: $0) }.map { ($0.stableId, anchor.offset) } }
-        return layout.landingTop(scroll, held: held, viewportTop: documentOffset.y + insets.top, in: listFrame)
-    }
 
     private func applyRows() -> Bool {
         if isParked {
@@ -503,13 +307,9 @@ final class NewsFeedList {
             return false
         }
         guard !isRestoring, !isUnloaded else { return false }
-        setReach(top: layoutDocumentY + insets.top, showing: switchRange)
-        lastEvictionTop = layoutDocumentY + insets.top
         let records = NewsFeedTrace.section("records") { rows.update(allItems, width: frame.width) }
-        relieveAllocatorAfterRelease()
         publishedWidth = frame.width
         recomputeOffsets()
-        updatePrefetch()
         return publishKeys(records, onlyIfChanged: true)
     }
 
@@ -557,6 +357,7 @@ final class NewsFeedList {
 
     private func resyncWithDrawnOffset() {
         guard view?.window != nil else { return }
+        correctHeightDrift()
         if documentOffset.y != lastOffset {
             didScroll()
         } else if let placed = placedViewportTop, abs(documentOffset.y + insets.top - placed) > 0.5 {
@@ -739,9 +540,6 @@ final class NewsFeedList {
             if anchor != nil { refreshStickyAvatars() }
         }
         watchPlacement()
-        reportVisiblePlaceholders()
-        if afterMerge { updatePrefetch() }
-        scheduleFill()
     }
 
     func merge(_ transition: NewsFeedUpdate, revealing revealed: AnyHashable? = nil) {
@@ -794,16 +592,14 @@ final class NewsFeedList {
     }
 
     private func patchHeaders(_ transition: NewsFeedUpdate) -> Bool {
-        guard headersOnly, !isUnloaded, !isTornDown else { return false }
+        guard headersOnly, !isUnloaded else { return false }
         guard transition.changesRows else { return true }
         if isRestoring { clearRestoreState(releaseHold: true) }
-        let patched = rows.patchHeaderStubs(count: allItems.count, deleted: transition.deleted, inserted: transition.inserted, updated: transition.updated)
         layout.apply(transition)
         recomputeOffsets()
-        let records = patched ?? NewsFeedTrace.section("records") { rows.update(allItems, width: frame.width) }
-        publishKeys(records, onlyIfChanged: true, traced: false)
+        publishKeys(NewsFeedTrace.section("records") { rows.update(allItems, width: frame.width) }, onlyIfChanged: true, traced: false)
         if NewsFeedTrace.enabled {
-            NewsFeedTrace.log("\(scrollId) headers \(patched == nil ? "rebuilt" : "patched") deleted \(transition.deleted.count) inserted \(transition.inserted.count) updated \(transition.updated.count) rows \(allItems.count)")
+            NewsFeedTrace.log("\(scrollId) headers deleted \(transition.deleted.count) inserted \(transition.inserted.count) updated \(transition.updated.count) rows \(allItems.count)")
         }
         return true
     }
@@ -817,13 +613,13 @@ final class NewsFeedList {
         NewsIdlePasses.run("\(scrollId).parked", [{ [weak self] in
             guard let self else { return }
             self.parkedApplyScheduled = false
-            guard self.isParked, self.parked.count > 0, !self.isTornDown, !self.isUnloaded, !self.isRestoring || self.headersOnly else { return }
+            guard self.isParked, self.parked.count > 0, !self.isUnloaded, !self.isRestoring || self.headersOnly else { return }
             NewsFeedTrace.section("parked.idle") { self.applyParked() }
         }])
     }
 
     private func applyParked() {
-        if headersOnly, !isUnloaded, !isTornDown {
+        if headersOnly, !isUnloaded {
             if isRestoring { clearRestoreState(releaseHold: true) }
             clearParkedState()
             let records = NewsFeedTrace.section("records") { rows.update(allItems, width: frame.width) }
@@ -836,11 +632,9 @@ final class NewsFeedList {
             item(stableId: saved.stableId).flatMap { rows.key(of: $0) }.map { LoomView.LoomScrollPosition(key: .int($0), offset: saved.offset) }
         }
         clearParkedState()
-        rows.eagerBudget = 0
         NewsFeedTrace.section("merge") {
             applyMergeNow(NewsFeedUpdate(deleted: [], inserted: [], updated: [], scroll: landing), revealing: nil, label: "wake parked \(count)", preset: anchor)
         }
-        rows.eagerBudget = NewsFeedRows.recordBudget
         pacing.settlesAt = ProcessInfo.processInfo.systemUptime + Self.settleAfterWake
     }
 
@@ -891,9 +685,7 @@ final class NewsFeedList {
         let measureWidth = frame.width
         let remeasured = changes.reduce(0) { total, change in total + (change.inserted + change.updated).reduce(0) { $0 + ($1.1.width != measureWidth ? 1 : 0) } }
         let rowsStarted = ProcessInfo.processInfo.systemUptime
-        NewsFeedTrace.section("range") { setReach(top: landingTop(transition.scroll, anchor: anchor)) }
         let records = NewsFeedTrace.section("records") { rows.update(items, width: frame.width) }
-        relieveAllocatorAfterRelease()
         publishedWidth = frame.width
         recomputeOffsets()
         publishKeys(records, onlyIfChanged: headersOnly)
@@ -924,32 +716,24 @@ final class NewsFeedList {
         }
         let started = ProcessInfo.processInfo.systemUptime
         let offsetBefore = documentOffset.y
-        let modeSwitch = NewsModeSwitch(layout, documentOffset: offsetBefore)
         rows.beginModeSwitch()
         NewsFeedTrace.section("structure") {
             layout.apply(transition)
             updateFillingRows(remeasure: false)
         }
-        let (kept, top, range) = modeSwitch.landing(layout, anchor: anchor, in: listFrame, key: rows.key(of:))
-        let position = kept.map { LoomView.LoomScrollPosition(key: .int($0.key), offset: $0.offset) }
-        setReach(top: top, showing: range)
+        let position = layout.landing(on: anchor, key: rows.key(of:)).map { LoomView.LoomScrollPosition(key: .int($0.key), offset: $0.offset) }
         let built = rows.recordsBuilt
-        rows.eagerBudget = 0
-        switchRange = range
         let records = NewsFeedTrace.section("records") { rows.update(allItems, width: frame.width) }
         publishedWidth = frame.width
         recomputeOffsets()
         publishKeys(records)
         NewsFeedTrace.section("sticky") { syncStickyAvatars(holding: position) }
-        switchRange = nil
-        rows.eagerBudget = NewsFeedRows.recordBudget
         if let position { view.anchorNextUpdate(position, in: scroll) }
         shiftingProgrammatically = true
         NewsFeedTrace.section("layout") { view.updateNow(movingRows: NewsMorphMotion.modeDuration) }
         shiftingProgrammatically = false
         absorbProgrammaticShift()
         pacing.settle(until: ProcessInfo.processInfo.systemUptime + NewsMorphMotion.modeDuration)
-        lastEvictionTop = documentOffset.y + insets.top
         let elapsed = (ProcessInfo.processInfo.systemUptime - started) * 1000
         lastModeSwitch = ProcessInfo.processInfo.systemUptime
         NewsFeedTrace.log("\(scrollId) mode switch rows \(allItems.count) built \(rows.recordsBuilt - built) anchor \(position.map { "\($0.key) \($0.offset)" } ?? "none") offset \(offsetBefore) -> \(documentOffset.y) \(String(format: "%.2f", elapsed)) ms")
@@ -958,7 +742,6 @@ final class NewsFeedList {
             guard let self else { return }
             self.scrolledNow(sampling: false)
             self.watchPlacement()
-            self.reportVisiblePlaceholders()
         }
     }
 
@@ -1015,57 +798,20 @@ final class NewsFeedList {
         NewsFeedTrace.section("scroll") { scrolledNow() }
     }
 
-    func realize(documentRange: Range<CGFloat>) {
-        guard count > 0, layout.isPlaced else { return }
-        let wanted = layout.overlapping(documentRange).compactMap { $0 is NewsPostRowItem ? rows.key(of: $0) : nil }
-        guard !wanted.isEmpty else { return }
-        realize(keys: wanted, reason: "realize")
-    }
-
-    private func realize(keys wanted: [Int], reason: String, coalesced: Bool = false) {
-        NewsFeedTrace.section("payload") { rows.attachPayloadsOnMain(wanted, reason: reason) }
-        let realized: [Value]? = NewsFeedTrace.section("realize") { rows.fill(priority: wanted, budget: .greatestFiniteMagnitude) }
-        correctHeightDrift()
-        guard let realized else { return }
-        publishKeys(realized)
-        if coalesced { NewsViewUpdates.shared.request(view) } else { NewsFeedTrace.section("layout") { view?.updateNow() } }
-    }
-
-    private func forEachVisibleLazyRow(margin: CGFloat = 0, _ body: (Element?, CGFloat) -> Void) -> LoomView? {
+    private func forEachVisibleLazyRow(_ body: (Element?) -> Void) -> LoomView? {
         guard let view, let scroll = feedScroll, let list = newsLazyList(in: view, scroll: scroll), let slots = list.lazyRows else { return nil }
         let offsets = list.rowOffsets
         let heights = list.rowHeightList
         let count = min(offsets.count, slots.count, heights.count)
         let parent = list.layoutParent?.frame.minY ?? 0
-        let top = scroll.scrollOffset.y - margin
-        let bottom = scroll.scrollOffset.y + scroll.frame.height + margin
+        let top = scroll.scrollOffset.y
+        let bottom = top + scroll.frame.height
         for index in 0 ..< count {
             let rowTop = offsets[index] + parent
             guard rowTop < bottom, rowTop + heights[index] > top, heights[index] > 0.5 else { continue }
-            body(slots[index], heights[index])
+            body(slots[index])
         }
         return view
-    }
-
-    @discardableResult
-    func realizeLandedStubs() -> (stubs: Int, stale: Int) {
-        let stubbed = rows.stubbedKeys
-        var stubs: [Int] = []
-        var stale: [Int] = []
-        guard let view = forEachVisibleLazyRow(margin: (feedScroll?.frame.height ?? 0) / 2, { row, _ in
-            guard let row, let key = NewsFeedRows.rowKey(elementId: row.style.id) else { return }
-            if stubbed.contains(key) {
-                stubs.append(key)
-            } else if row.children.isEmpty, rows.row(forKey: key) is NewsPostRowItem {
-                stale.append(key)
-            }
-        }) else { return (0, 0) }
-        if !stubs.isEmpty { realize(keys: stubs, reason: "visible stubs") }
-        if !stale.isEmpty, let refreshed = rows.refresh(keys: stale) {
-            publishKeys(refreshed, traced: false)
-            view.updateNow()
-        }
-        return (stubs.count, stale.count)
     }
 
     func laidOutTop(index: Int) -> CGFloat? {
@@ -1077,33 +823,20 @@ final class NewsFeedList {
 
     func unrealizedVisibleRows() -> Int {
         var missing = 0
-        _ = forEachVisibleLazyRow { row, _ in if row == nil { missing += 1 } }
+        _ = forEachVisibleLazyRow { row in if row == nil { missing += 1 } }
         return missing
     }
 
     @discardableResult
     func renderUnrenderedVisibleRows() -> Int {
         var repaired = 0
-        let view = forEachVisibleLazyRow { row, _ in
+        let view = forEachVisibleLazyRow { row in
             guard let row, self.view?.hasDrawing(in: row) == false else { return }
             row.invalidateLayout()
             repaired += 1
         }
         if repaired > 0 { view?.updateNow() }
         return repaired
-    }
-
-    private func realizeVisibleStubs() {
-        let height = frame.height
-        let stubbed = rows.stubbedKeys
-        guard !headersOnly, !stubbed.isEmpty, height > 0, count > 0, layout.isPlaced else { return }
-        let top = documentOffset.y + insets.top
-        var visible: [Int] = []
-        for item in allItems[layout.range(from: top - insets.top, to: top + height + insets.top)] {
-            if let key = rows.key(of: item), stubbed.contains(key) { visible.append(key) }
-        }
-        guard !visible.isEmpty else { return }
-        realize(keys: visible, reason: "visible", coalesced: true)
     }
 
     func holdWork(until time: CFTimeInterval) {
@@ -1132,13 +865,7 @@ final class NewsFeedList {
             lastOffset = documentOffset.y
             return
         }
-        evictionTimer.push(delay: Self.evictIdle)
-        rows.reach.leadsDown = currentVelocity >= 0
-        realizeVisibleStubs()
-        reportVisiblePlaceholders()
-        scheduleFill()
         syncOffsetsIfNeeded()
-        updatePrefetch()
         refreshStickyAvatars()
         observeLiveScroll()
         scrollListeners.forEach { $0() }

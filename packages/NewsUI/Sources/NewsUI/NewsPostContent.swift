@@ -25,9 +25,7 @@ public struct NewsNativePostContent {
     public var claimOwner: (AnyObject) -> AnyObject? = { _ in nil }
     public var timings = ""
     public var drawn: NewsDrawnPostBody?
-    var registration: NewsDrawnPostRegistration?
     public var drawnPreview: NewsDrawnPostPreview?
-    var previewRegistration: NewsDrawnPreviewRegistration?
 
     public init(key: String, size: CGSize, textOrigin: CGPoint, collapsedHeight: CGFloat?, shortCollapsedHeight: CGFloat? = nil, shortCollapsedLineEnd: CGPoint? = nil, makeView: (() -> LoomHost)? = nil) {
         self.key = key
@@ -73,15 +71,19 @@ public struct NewsDrawnPostPreview {
     }
 }
 
-final class NewsDrawnPreviewRegistration {
-    let parts: Value
+final class NewsDrawnPostTexts {
+    let owner: AnyObject?
+    let body: Value?
+    let preview: Value?
     private let texts: [NewsDrawnPostRegistration]
 
-    init(_ preview: NewsDrawnPostPreview, registry: LoomHostText) {
-        texts = preview.parts.map { NewsDrawnPostRegistration($0.text, registry: registry) }
-        parts = .list(zip(texts, preview.parts).map { text, part in
-            .record(LoomRecord(["s": text.spans, "x": .double(Double(part.origin.x)), "y": .double(Double(part.origin.y))]))
-        })
+    init(_ layout: NewsExpandedPostLayout, registry: LoomHostText) {
+        owner = layout.contentOwner
+        let body = (layout.body?.drawn).map { NewsDrawnPostRegistration($0.text, registry: registry) }
+        let parts = (layout.preview?.drawnPreview?.parts ?? []).map { (NewsDrawnPostRegistration($0.text, registry: registry), $0.origin) }
+        texts = [body].compactMap { $0 } + parts.map(\.0)
+        self.body = body?.spans
+        preview = .list(parts.map { text, origin in .record(["s": text.spans, "x": .double(Double(origin.x)), "y": .double(Double(origin.y))]) })
     }
 }
 
@@ -114,23 +116,15 @@ final class NewsDrawnImages: LoomLayeredImageSource {
 }
 
 final class NewsDrawnPostRegistration {
-    private static let lock = NSLock()
     private static var counter = 0
 
     let spans: Value
     private let id: String
     private let registry: LoomHostText
 
-    private static func nextId() -> String {
-        lock.lock()
-        counter += 1
-        let number = counter
-        lock.unlock()
-        return "news/\(number)"
-    }
-
     init(_ text: LoomHostTextLayout, registry: LoomHostText) {
-        id = NewsDrawnPostRegistration.nextId()
+        Self.counter += 1
+        id = "news/\(Self.counter)"
         self.registry = registry
         let generation = registry.register(id, text)
         spans = LoomHostText.spans(id: id, generation: generation, text: text.string as String)
@@ -182,17 +176,6 @@ final class NewsPostContentCache {
     private let entries = NewsWeakCache<Entry>()
     let hostText = LoomHostText(limit: NewsPostContentCache.hostTextLimit, costLimit: NewsPostContentCache.hostTextByteLimit)
 
-    private func registered(_ content: NewsNativePostContent?) -> NewsNativePostContent? {
-        guard var content else { return nil }
-        if let drawn = content.drawn {
-            content.registration = NewsDrawnPostRegistration(drawn.text, registry: hostText)
-        }
-        if let preview = content.drawnPreview {
-            content.previewRegistration = NewsDrawnPreviewRegistration(preview, registry: hostText)
-        }
-        return content
-    }
-
     func content(context: any AccountContextProtocol, post: NewsPost, column: CGFloat, fontSize: CGFloat) -> (body: NewsNativePostContent?, preview: NewsNativePostContent?, owner: AnyObject?) {
         if let entry = entries[post.identity], entry.matches(post, column: column, fontSize: fontSize) {
             return (entry.body, entry.preview, entry)
@@ -218,9 +201,9 @@ final class NewsPostContentCache {
             }
         }
         let bodyStarted = ProcessInfo.processInfo.systemUptime
-        let body = NewsFeedTrace.section("content") { registered(AppActions.perform(.newsMakePostContent, context, (message, column, fontSize, report, openPeer)) ?? nil) }
+        let body = NewsFeedTrace.section("content") { AppActions.perform(.newsMakePostContent, context, (message, column, fontSize, report, openPeer)) ?? nil }
         let previewStarted = ProcessInfo.processInfo.systemUptime
-        let preview = pages.isEmpty ? nil : registered(AppActions.perform(.newsMakePostContent, context, (post.message._asMessage().withUpdatedText("").withUpdatedMedia(pages).withUpdatedAttributes(Self.bodyAttributes(post.message.attributes)), column, fontSize, report, openPeer)) ?? nil)
+        let preview = pages.isEmpty ? nil : AppActions.perform(.newsMakePostContent, context, (post.message._asMessage().withUpdatedText("").withUpdatedMedia(pages).withUpdatedAttributes(Self.bodyAttributes(post.message.attributes)), column, fontSize, report, openPeer)) ?? nil
         let previewEnded = ProcessInfo.processInfo.systemUptime
         if NewsFeedTrace.enabled {
             NewsFeedTrace.log("content \(post.identity) main \(Thread.isMainThread) drawn \(body?.drawn != nil) total \(NewsFeedTrace.ms(from: bodyStarted, to: previewEnded, digits: 2)) ms body \(NewsFeedTrace.ms(from: bodyStarted, to: previewStarted, digits: 2)) ms [\(body?.timings ?? "")] preview \(NewsFeedTrace.ms(from: previewStarted, to: previewEnded, digits: 2)) ms previewDrawn \(preview?.drawnPreview != nil) {\(preview?.timings ?? "")}\(previewEnded - bodyStarted > NewsPostContentCache.slowContent ? " slow" : "") text \(message.text.count) entities \(message.textEntitiesAttribute?.entities.count ?? 0) media \(post.message.media.map { String(describing: type(of: $0)) }.joined(separator: ","))")
@@ -272,7 +255,7 @@ enum NewsEmbeddedPostDestination: Equatable {
 }
 
 struct NewsExpandedPostLayout {
-    private let contentOwner: AnyObject?
+    let contentOwner: AnyObject?
     let body: NewsNativePostContent?
     let preview: NewsNativePostContent?
     let columnWidth: CGFloat

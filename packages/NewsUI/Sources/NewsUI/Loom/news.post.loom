@@ -1,3 +1,4 @@
+import app
 import format
 import newsList
 import "./news.motion.loom"
@@ -157,8 +158,6 @@ component NewsPostCompact(row, now = 0, language = "en") {
             if count(row.text) > 0 {
                 NewsCompactBody(spans: row.text, size: row.fontSize, lines: row.thumb != "" ? (layout.lines ?? 3) : 3, active: row.active).margin(top: 4)
                     .transition(newsLiftTransition(row)).animation(morph).id("news_post_text_\(row.key)")
-            } else if row.textPH != nil && row.textPH > 0 {
-                NewsTextPlaceholder(w: max(30, row.width - 2 * inset - reserve), h: row.textPH).margin(top: 4).id("news_post_text_\(row.key)")
             }
             if row.files != nil && count(row.files) > 0 {
                 NewsPostFileLine(row: row, gray: gray).margin(top: 4).id("news_post_files_\(row.key)")
@@ -364,16 +363,6 @@ component NewsPostDragPanel(row) {
     }.padding(12).fillWidth()
 }
 
-component NewsTextPlaceholder(w, h) {
-    ZStack(alignment: .topLeading) {
-        VStack(spacing: 8, alignment: .leading) {
-            for i in range(max(1, min(14, floor((h + 8) / 20)))) key i {
-                SkeletonBlock(radius: 5, tone: .ink).frame(width: i % 4 == 3 ? w * 0.6 : w, height: 10)
-            }
-        }.margin(top: 4)
-    }.frame(width: w, height: h).clip().hitThrough()
-}
-
 func newsPreviewAnchor(p, px, py) {
     let hits = filter(p.anchors, a => px - p.ox >= a.x && px - p.ox <= a.x + a.w && py - p.oy >= a.y && py - p.oy <= a.y + a.h)
     return count(hits) > 0 ? hits[count(hits) - 1].id : nil
@@ -535,8 +524,6 @@ component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en"
                     }
                     .margin(leading: 52, top: x.body.y - 3)
                     .opacity(row.fading ? 0 : 1).transition(fade).animation(morph).id("news_post_body_\(row.key)")
-            } else if x.body != nil && x.body.ph == true {
-                NewsTextPlaceholder(w: x.body.w, h: x.body.h).margin(leading: 52, top: x.body.y + 1).id("news_post_body_\(row.key)")
             } else if x.body != nil {
                 NewsPostSlot(body: x.body, key: row.key).margin(leading: 52, top: x.body.y - 3)
                     .opacity(row.fading ? 0 : 1).transition(fade).animation(morph).id("news_post_body_\(row.key)")
@@ -561,9 +548,6 @@ component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en"
             if x.preview != nil && x.preview.parts != nil {
                 NewsPostPreview(row: row, p: x.preview, more: x.hasMore).margin(leading: 52, top: x.preview.y - 3)
                     .opacity(row.fading ? 0 : 1).transition(fade).animation(morph).id("news_post_preview_\(row.key)")
-            } else if x.preview != nil && x.preview.ph == true {
-                SkeletonBlock(radius: 4, tone: .inkSubtle).frame(width: min(x.preview.w, 340), height: max(0, x.preview.h - 13)).margin(leading: 52, top: x.preview.y + 8)
-                    .id("news_post_preview_\(row.key)")
             } else if x.preview != nil {
                 Media(x.preview.source).frame(width: x.preview.w, height: x.preview.h).margin(leading: 52, top: x.preview.y - 3)
                     .opacity(row.fading ? 0 : 1).transition(fade).animation(morph).id("news_post_preview_\(row.key)")
@@ -685,9 +669,10 @@ component NewsPostRow(pending, row, hover = -1, drag = nil, now = 0, language = 
 }
 
 component NewsFeedEntry(joining, row, hover = -1, drag = nil, now = 0, language = "en") {
-    if row.kind == "post" {
-        NewsPostRow(pending: joining == row.key, row: row, hover: hover, drag: drag, now: now, language: language)
-    } else if row.kind == "stub" {
+    let post = row.mode != nil ? row : app.rowData(row.key, row.rev ?? 0)
+    if post != nil {
+        NewsPostRow(pending: joining == row.key, row: post, hover: hover, drag: drag, now: now, language: language)
+    } else {
         ZStack {}.frame(height: row.height).fillWidth().id("news_row_\(row.key)")
     }
 }
