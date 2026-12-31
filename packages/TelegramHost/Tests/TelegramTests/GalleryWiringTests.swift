@@ -424,28 +424,28 @@ final class GalleryWiringTests: OfflineWindowTests {
         }
     }
 
-    func testAShownCaptionGetsThePressWhereTheEmptyBarLiesOverItAndTheThumbnailsOfTheBarKeepTheirs() throws {
+    func testPressesOnAShownCaptionAndOnTheThumbnailsBelowItReachTheirOwnTarget() throws {
         try withScreens { screens, context in
-            let window = try open(Self.photo(1), context, "A caption that is wider than the two thumbnails which stand under its lower edge", with: [Self.photo(2)], on: screens), pager = try XCTUnwrap(viewer).pager
+            let window = try open(Self.photo(1), context, "A caption that is wider than the two thumbnails which stand below it", with: [Self.photo(2)], on: screens), pager = try XCTUnwrap(viewer).pager
             let bar = try XCTUnwrap(pager.controlsDocument), panel = try XCTUnwrap(pager.captionPanel), caption = panel.view, box = caption.convert(panel.layoutFrame, to: nil)
-            let thumbnail = box.intersection(bar.convert(bar.rect(of: try XCTUnwrap(bar.element(id: "1"))), to: nil)), point = CGPoint(x: box.minX + 12, y: thumbnail.midY), center = CGPoint(x: thumbnail.midX, y: thumbnail.midY), beside = CGPoint(x: 20, y: point.y)
+            let thumbnail = bar.convert(bar.rect(of: try XCTUnwrap(bar.element(id: "1"))), to: nil), point = CGPoint(x: thumbnail.midX, y: box.midY), beside = CGPoint(x: 20, y: box.midY), center = CGPoint(x: thumbnail.midX, y: thumbnail.midY)
+            var pressed: [String] = []
+            for (name, document) in [("caption", caption), ("thumbnails", bar)] { document.onHostPrimaryPointer = { event, _ in pressed.append("\(name) \(event.eventKind)"); return true } }
+            XCTAssertTrue(box.contains(point) && box.maxY <= thumbnail.minY)
+            XCTAssertTrue(Self.wait(5) { LoomHostMotion.advance(to: LoomHostMotion.now()); return !pager.lockedTransition })
+            for place in [point, center] { send([.mouseMoved, .mouseDown, .mouseUp], to: window, at: place) }
+            XCTAssertEqual(pressed, ["caption primaryDown", "caption primaryUp", "thumbnails primaryDown", "thumbnails primaryUp"])
+            XCTAssertEqual(pager.currentIndex, 0)
+            bar.click(at: bar.convert(center, from: nil))
+            XCTAssertEqual(pager.currentIndex, 1)
             for (place, shown) in [(point, 1.0), (beside, 0)] {
                 send([.mouseMoved], to: window, at: point)
-                XCTAssertTrue(window.host(at: point) === caption)
-                XCTAssertTrue(window.host(at: beside) === bar)
+                XCTAssertEqual([point, beside].map { window.host(at: $0) === caption }, [true, false])
                 window.mouseLocationOutsideOfEventStream = place
                 caption.onEmit?("captionRested", [])
                 XCTAssertEqual(caption.value(of: "shown")?.asDouble, shown)
             }
-            XCTAssertTrue(window.host(at: point) === bar)
-            send([.mouseMoved], to: window, at: center)
-            XCTAssertTrue(window.host(at: center) === bar)
-            bar.click(at: bar.convert(center, from: nil))
-            XCTAssertEqual(pager.currentIndex, 1)
-            send([.mouseMoved], to: window, at: point)
-            XCTAssertTrue(window.host(at: point) === caption)
-            caption.isHidden = true
-            XCTAssertTrue(window.host(at: point) === bar)
+            XCTAssertFalse(panel.containsContent(at: point))
         }
     }
 
