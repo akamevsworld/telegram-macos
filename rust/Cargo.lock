@@ -1373,6 +1373,9 @@ dependencies = [
 [[package]]
 name = "telegram-video-thumbnail"
 version = "0.1.0"
+dependencies = [
+ "telegram-frame-pixels",
+]
 
 [[package]]
 name = "telegram-video-trim"

@@ -67,7 +67,7 @@ public final class ProfileMedia: LoomBoundLibrary, LoomPageBackend {
             guard let (window, canPresent) = presentation(call), canPresent() else { return true }
             let current = birthday?.dateForPicker ?? Date()
             let anchored = fallbackUpload == nil
-            let source: LoomModalSource = anchored ? call.ownerScreen?.loomView.map { .element("birthday", in: $0) } ?? .automatic : .automatic
+            let source: LoomModalSource = anchored ? call.ownerScreen?.platformView.map { .element("birthday", in: $0) } ?? .automatic : .automatic
             LoomScreens.open("calendar.picker", context: context, state: ["initialDate": .int(Int(current.timeIntervalSince1970)),
                 "lowYear": 1900, "canBeNoYear": true, "height": 310], window: context.window, source: source, onClose: { [weak window] in
                 guard anchored, canPresent(), let window else { return }
@@ -120,7 +120,7 @@ public final class ProfileMedia: LoomBoundLibrary, LoomPageBackend {
     }
 
     func presentation(_ call: LoomCall) -> (PlatformWindow, () -> Bool)? {
-        guard let screen = call.ownerScreen, let window = screen.loomView?.hostWindow, context.window === window else { return nil }
+        guard let screen = call.ownerScreen, let window = screen.platformView?.hostWindow, context.window === window else { return nil }
         return (window, { [weak screen, weak window, weak context] in
             guard let screen, let window, let context, let navigation = screen.navigationController else { return false }
             return navigation.controller === screen && screen.view.window === window && context.window === window
