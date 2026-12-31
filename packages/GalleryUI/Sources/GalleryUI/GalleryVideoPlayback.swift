@@ -35,8 +35,10 @@ final class GalleryVideoPlayback {
     private let context: any AccountContextProtocol
     private lazy var avatars = LoomPeerAvatars.make(account: context.account, fallback: nil, placeholderFont: { _ in .avatar(13) })
     private var pictures: [String: LoomPixelImage?] = [:]
-    private(set) lazy var images = LoomChainedImageSource(.prefix("galleryVideo:"), fallback: avatars) { [weak self] name, _, _, _, update in
-        update(self?.pictures[String(name.split(separator: ":")[1])] ?? nil, false)
+    private(set) lazy var images = LoomChainedImageSource(.prefix("galleryVideo:"), fallback: avatars) { [weak self] name, size, _, _, update in
+        let place = String(name.split(separator: ":")[1])
+        self?.shows[place, default: [:]]["\(name) \(size)"] = update
+        update(self?.pictures[place] ?? nil, false)
         return nil
     }
     private var snapshot: [String: Value]
@@ -46,6 +48,7 @@ final class GalleryVideoPlayback {
     private var captionFile: FileMediaReference?
     private var captions: VideoCaptionSession?
     private var previewSeq: Int = 0
+    private var shows: [String: [String: (LoomPixelImage?, Bool) -> Void]] = [:]
     private var currentStatus: MediaPlayerStatus?
     private var continuing = false, deferredTime = false
     var viewportSize = CGSize(width: 640, height: 360) {
@@ -246,8 +249,8 @@ final class GalleryVideoPlayback {
 
     func updatePreviewFrame(_ image: LoomPixelImage?, size: NSSize, quarterTurn: Bool, place: String) {
         guard image != nil || pictures[place] == nil else { return }
-        pictures.updateValue(image, forKey: place)
-        previewSeq += 1
+        if pictures.updateValue(image, forKey: place) == nil { (previewSeq, shows[place]) = (previewSeq + 1, nil) }
+        shows[place]?.values.forEach { $0(image, false) }
         set([place: .record([
             "sequence": image == nil ? .null : .int(previewSeq), "quarterTurn": .bool(quarterTurn),
             "width": .double(size.width), "height": .double(size.height)
