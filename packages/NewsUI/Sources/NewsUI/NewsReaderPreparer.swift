@@ -209,6 +209,7 @@ final class NewsReaderPreparer {
                 made = makeRow(entry.entry, initialSize)
             }
             _ = made.makeSize(width)
+            if !windowed, !priority.identities.contains(NewsReaderPreparer.identity(entry.entry) ?? "") { (made as? NewsPostRowItem)?.releaseContent() }
             store(entry, row: made, feed: feed)
             created += 1
             return made

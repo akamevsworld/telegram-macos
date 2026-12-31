@@ -290,6 +290,20 @@ final class NewsPostRowItem: NewsRow {
         return super.makeSize(width)
     }
 
+    func releaseContent() {
+        measureLock.lock()
+        defer { measureLock.unlock() }
+        latestMeasure?.expandedLayout?.releaseContent()
+    }
+
+    func restoreContent() {
+        guard let measure, measure.expandedLayout?.holdsContent == false else { return }
+        let made = measured(width: measure.width)
+        measureLock.lock()
+        defer { measureLock.unlock() }
+        latestMeasure = made
+    }
+
     private func measured(width: CGFloat) -> NewsPostRowMeasure {
         let sizeStarted = ProcessInfo.processInfo.systemUptime
         var expandedLayout: NewsExpandedPostLayout?
@@ -338,7 +352,7 @@ final class NewsPostRowItem: NewsRow {
     func albumReadMetrics(viewport: CGRect) -> [EngineMessage.Id: NewsAlbumReadGeometry] {
         let layout = readMetricsLayout
         let textId = post.message.id
-        let textHeight = layout.body?.size.height ?? 0
+        let textHeight = layout.textHeight
         let fullTextHeight = textHeight + layout.previewFrame.height
         let offset = galleryOffset
         var geometry: [EngineMessage.Id: NewsAlbumReadGeometry] = [:]

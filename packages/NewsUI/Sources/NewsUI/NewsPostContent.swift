@@ -255,9 +255,11 @@ enum NewsEmbeddedPostDestination: Equatable {
 }
 
 struct NewsExpandedPostLayout {
-    let contentOwner: AnyObject?
-    let body: NewsNativePostContent?
-    let preview: NewsNativePostContent?
+    private(set) var contentOwner: AnyObject?
+    private(set) var body: NewsNativePostContent?
+    private(set) var preview: NewsNativePostContent?
+    private(set) var holdsContent = true
+    let textHeight: CGFloat
     let columnWidth: CGFloat
     let bodyFrame: CGRect
     let previewFrame: CGRect
@@ -300,6 +302,7 @@ struct NewsExpandedPostLayout {
         body = content.body
         preview = content.preview
         contentOwner = content.owner
+        textHeight = content.body?.size.height ?? 0
         let collapsedHeight = reader ? body?.shortCollapsedHeight : body?.collapsedHeight
         hasMore = collapsedHeight != nil && !post.isTextExpanded
         let bodyHeight = hasMore ? collapsedHeight ?? 0 : body?.size.height ?? 0
@@ -324,6 +327,10 @@ struct NewsExpandedPostLayout {
         height = measured.height
         fullTailStart = measured.fullTail
         fullHeight = measured.fullHeight
+    }
+
+    mutating func releaseContent() {
+        (contentOwner, body, preview, holdsContent) = (nil, nil, nil, false)
     }
 }
 
