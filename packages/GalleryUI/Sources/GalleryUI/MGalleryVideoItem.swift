@@ -34,9 +34,7 @@ class MGalleryVideoItem: MGalleryItem {
             guard let self, orientation != nil || self.playback.isLoaded else { return }
             let view = self.playback.view
             self.applyMediaRotation(orientation, to: view) { turn in
-                view.rotation = GalleryVideoRotation(degrees: turn?.viewRotationDegrees ?? 0) { [weak self] image in
-                    self?.orientedPreview({ _ in image }, rendering: .zero, orientation: turn, size: nil, preserveNilOrientation: true).image?.cgImage ?? image
-                }
+                view.rotation = GalleryVideoRotation(degrees: turn?.viewRotationDegrees ?? 0) { Self.turned($0, turn) }
             }
         }))
 
@@ -131,7 +129,7 @@ class MGalleryVideoItem: MGalleryItem {
                 guard let self, self.hasRequested, let image, let sourceSize else { return }
                 self.examinatedSize = sourceSize
                 self.size.set(.single(self.sizeValue))
-                self.image.set(.single(self.orientedPreview({ _ in image }, rendering: self.sizeValue, orientation: nil, size: self.sizeValue, preserveNilOrientation: false)))
+                self.image.set(.single(self.orientedPreview(image, orientation: nil, size: self.sizeValue, preserveNilOrientation: false)))
             }))
     }
 

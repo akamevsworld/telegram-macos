@@ -42,7 +42,7 @@ class MGalleryPeerPhotoItem: MGalleryItem {
             return chatGalleryPhoto(account: context.account, imageReference: entry.reference(for: media), toRepresentationSize: NSMakeSize(1280, 1280), peer: entry.peer, scale: System.backingScale, synchronousLoad: true)
                 |> deliverOn(graphicsThreadPool)
                 |> map { [weak self] transform in
-                    self?.orientedPreview(transform, rendering: newSize, orientation: orientation, size: nil, preserveNilOrientation: false) ?? .image(nil, nil)
+                    self?.orientedPreview(transform(Self.plainArguments(newSize)), orientation: orientation, size: nil, preserveNilOrientation: false) ?? .image(nil, nil)
                 }
         }
 

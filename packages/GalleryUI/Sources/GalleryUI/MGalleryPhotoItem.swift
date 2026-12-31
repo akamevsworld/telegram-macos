@@ -255,8 +255,9 @@ class MGalleryPhotoItem: MGalleryItem {
                 |> deliverOn(graphicsThreadPool)
                 |> map { [weak self] transform in
                     let preview = GalleryPhotoPreviewSize(base: size, magnification: magnify)
-                    let value = self?.orientedPreview(transform, rendering: preview.renderSize, orientation: orientation, size: preview.base, preserveNilOrientation: true) ?? .image(nil, orientation)
-                    let corrected = orientation == nil ? value.image?.cgImage.flatMap { preview.correctedSize(decoded: $0.size, scale: System.backingScale) } : nil
+                    let image = transform(Self.plainArguments(preview.renderSize))
+                    let corrected = orientation == nil ? image.flatMap { preview.correctedSize(decoded: $0.size, scale: System.backingScale) } : nil
+                    let value = self?.orientedPreview(image, orientation: orientation, size: preview.base, preserveNilOrientation: true) ?? .image(nil, orientation)
                     return (value, corrected)
                 }
         }
