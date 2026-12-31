@@ -47,12 +47,10 @@ final class GalleryInteractionPolicyTests: XCTestCase {
     func testTheFloatingWindowStaysUnderThePointer() throws {
         for rightToLeft in [false, true] {
             let window = try XCTUnwrap(TestWindow.make(CGSize(width: 250, height: 140)) as? PointerWindow), playback = GalleryVideoPlayback(context: TestAccountContext())
-            var context = LoomUIContext(theme: .light, localize: { $0 })
-            context.libraries = LoomTelegramLibraries.registry()
-            context.libraries.implementAction("ui.publish") { arguments, _ in playback.perform(arguments[0]) }
-            let film = LoomView(document: try LoomScreenSource.bundled(id: "gallery.video", bundle: .module).bundledDocument(), context: context, initialState: ["controlsHidden": false], frame: CGRect(origin: .zero, size: window.frame.size), trust: .app)
-            window.contentView?.addSubview(film)
-            playback.attach(film)
+            let page = try GalleryAdReportTests.page(["controlsHidden": false], size: window.frame.size), film = try XCTUnwrap(page.loomView)
+            page.onPublish = playback.perform
+            window.contentView?.addSubview(page.view)
+            playback.attach(page)
             playback.setPipMode(true)
             func mouse(_ kind: PlatformEventKind, _ x: CGFloat, _ y: CGFloat) {
                 window.pointer = window.convertPoint(fromScreen: CGPoint(x: x + 60, y: y + 50))
@@ -148,10 +146,8 @@ final class GalleryInteractionPolicyTests: XCTestCase {
     }
     func testHiddenVideoControlsSkipClockTicksAndReopenAtTheCurrentTime() throws {
         let playback = GalleryVideoPlayback(context: TestAccountContext())
-        var context = LoomUIContext(theme: .light, localize: { $0 })
-        context.libraries = LoomTelegramLibraries.registry()
-        let film = LoomView(document: try LoomScreenSource.bundled(id: "gallery.video", bundle: .module).bundledDocument(), context: context, initialState: ["controlsHidden": true], frame: CGRect(x: 0, y: 0, width: 640, height: 360), trust: .app)
-        playback.attach(film)
+        let page = try GalleryAdReportTests.page(["controlsHidden": true]), film = try XCTUnwrap(page.loomView)
+        playback.attach(page)
         func time() -> Double? { if case let .record(data)? = film.runtime.value(of: "data") { data["timestamp"]?.asDouble } else { nil } }
         func sample(_ t: Double, _ state: MediaPlayerPlaybackStatus = .playing, seek: Int = 0, rate: Double = 1, volume: Float = 1) -> Double? {
             playback.setStatus(MediaPlayerStatus(generationTimestamp: 100 + t, duration: 10, dimensions: .zero, timestamp: t, baseRate: rate, volume: volume, seekId: seek, status: state))

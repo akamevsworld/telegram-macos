@@ -2,22 +2,15 @@ import XCTest
 import InputDataUI
 import LoomCore
 import LoomUI
+import PlatformServices
 import UITestSupport
 @testable import GalleryUI
-
-private final class HostWithoutView: LoomHost {
-    var frame = CGRect(x: 0, y: 0, width: 40, height: 30)
-    var bounds: CGRect { CGRect(origin: .zero, size: frame.size) }
-    var isHidden = false
-    let childHosts: [LoomHost] = []
-    func removeFromSuperview() {}
-}
 
 final class GalleryLoomScreensTests: XCTestCase {
     func testAPageKeepsItsViewAndAnswersForAHostWithoutOne() {
         let content = LoomHostView(frame: .zero)
         XCTAssertTrue(GMagnifyView.makeMagnifyView(content, contentSize: CGSize(width: 40, height: 30)).contentView === content)
-        XCTAssertEqual(GMagnifyView.makeMagnifyView(HostWithoutView(), contentSize: CGSize(width: 40, height: 30)).contentSize, CGSize(width: 40, height: 30))
+        XCTAssertEqual(GMagnifyView.makeMagnifyView(HeadlessHost(), contentSize: CGSize(width: 40, height: 30)).contentSize, CGSize(width: 40, height: 30))
     }
 
     func testTheMenuOpensOnEveryPartOfThePictureButNotBesideIt() {

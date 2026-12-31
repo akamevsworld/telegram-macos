@@ -88,7 +88,7 @@ class MGalleryGIFItem: MGalleryItem {
     }
 
     override var status: Signal<EngineMediaResourceStatus, NoError> { resourceFileStatus(media) }
-    override func singleView() -> LoomHost {
+    override func singleView() -> PlatformHost {
         let slot = LoomLayerSlot(interactive: true)
         let container = MGalleryGIFContainerView()
         container.player.layerContentsRedrawPolicy = .duringViewResize

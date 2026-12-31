@@ -1,7 +1,7 @@
 import Foundation; import TelegramCore
 
 import SwiftSignalKit
-import LoomUI; import LoomCore; import PlatformServices
+import PlatformServices
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -9,7 +9,7 @@ import TelegramMediaImages
 import TelegramMedia
 
 import MediaPlayerCore
-import FoundationUtils
+import FoundationUtils; import LoomGeometry
 
 struct GalleryPhotoPreviewSize {
     let base: NSSize
@@ -77,7 +77,7 @@ class MGalleryPhotoItem: MGalleryItem {
         if let video = livePhotoVideo {
             self.livePhotoPlayer = makeLivePhotoPlayer(video)
             livePhotoViewDisposable = view.get().start(next: { [weak self] view in
-                if let playerView = view.childHosts.compactMap({ $0 as? MediaPlayerView }).first {
+                if let playerView = view.subhosts.compactMap({ $0 as? MediaPlayerView }).first {
                     self?.livePhotoPlayerView = playerView
                     self?.livePhotoPlayer?.attachPlayerView(playerView)
                 }
@@ -147,7 +147,6 @@ class MGalleryPhotoItem: MGalleryItem {
     var isLivePlaying: Bool { isLivePlaybackActive || isLiveAutoplaying }
     var livePlayingValue: Signal<Bool, NoError> { livePlaying.get() }
     override var status: Signal<EngineMediaResourceStatus, NoError> { chatMessagePhotoStatus(account: context.account, photo: media) }
-    override var backgroundColor: LoomColor { entry.isProtected(cachedData: cachedPeerData) ? PlatformColor.clear.cgColor : theme.colors.transparentBackground }
 
     func toggleLivePlayback() {
         if isLivePlaying { stopLivePhoto(animated: true) } else { setLivePlayback(true) }
@@ -185,9 +184,9 @@ class MGalleryPhotoItem: MGalleryItem {
         if animated { layer.animateAlpha(from: visible ? 0 : 1, to: CGFloat(opacity), duration: 0.2) }
     }
 
-    override func singleView() -> LoomHost {
+    override func singleView() -> PlatformHost {
         let view = super.singleView()
-        if livePhotoVideo != nil { (view as? LoomPlatformView)?.addSubview(Self.makeLivePhotoPlayerView(frame: view.bounds)) }
+        if livePhotoVideo != nil { view.attachSlot(Self.makeLivePhotoPlayerView(frame: view.bounds), below: nil) }
         return view
     }
 
@@ -256,10 +255,8 @@ class MGalleryPhotoItem: MGalleryItem {
                 |> deliverOn(graphicsThreadPool)
                 |> map { [weak self] transform in
                     let preview = GalleryPhotoPreviewSize(base: size, magnification: magnify)
-                    let renderSize = preview.renderSize
-                    let image = transform(TransformImageArguments(corners: LoomImageOptions(), imageSize: renderSize, boundingSize: renderSize))
-                    let corrected = orientation == nil ? image.flatMap { preview.correctedSize(decoded: $0.size, scale: System.backingScale) } : nil
-                    let value = self?.orientedPreview(image, orientation: orientation, size: preview.base, preserveNilOrientation: true) ?? .image(nil, orientation)
+                    let value = self?.orientedPreview(transform, rendering: preview.renderSize, orientation: orientation, size: preview.base, preserveNilOrientation: true) ?? .image(nil, orientation)
+                    let corrected = orientation == nil ? value.image?.cgImage.flatMap { preview.correctedSize(decoded: $0.size, scale: System.backingScale) } : nil
                     return (value, corrected)
                 }
         }

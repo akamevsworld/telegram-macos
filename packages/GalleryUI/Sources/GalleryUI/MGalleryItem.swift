@@ -178,8 +178,8 @@ public enum GalleryEntry: Comparable {
 public class MGalleryItem {
     public let image = Promise<GPreviewValue>()
     weak var magnifyPage: GMagnifyView?
-    private weak var displayedView: LoomHost?
-    public let view = Promise<LoomHost>()
+    private weak var displayedView: PlatformHost?
+    public let view = Promise<PlatformHost>()
     public let size = Promise<NSSize>()
     public let magnify = Promise<CGFloat>(1)
     public let rotate = ValuePromise<GalleryTurn?>(nil, ignoreRepeated: true)
@@ -229,13 +229,13 @@ public class MGalleryItem {
     public var sizeValue: NSSize { pagerSize }
     public var minMagnify: CGFloat { 0.25 }
     public var maxMagnify: CGFloat { 8.0 }
-    public var backgroundColor: LoomColor { PlatformColor.black.cgColor }
+    public var backgroundColor: LoomColor { !(self is MGalleryPhotoItem) ? PlatformColor.black.cgColor : entry.isProtected(cachedData: cachedPeerData) ? PlatformColor.clear.cgColor : theme.colors.transparentBackground }
     public var notFittedSize: NSSize { sizeValue }
     public var status: Signal<EngineMediaResourceStatus, NoError> { .single(.Local) }
     public var realStatus: Signal<EngineMediaResourceStatus, NoError> { status }
     public func toggleFullScreen() {}
     public func togglePlayerOrPause() {}
-    public func singleView() -> LoomHost { LoomLayerSlot(flipped: false, interactive: true).view }
+    public func singleView() -> PlatformHost { LoomLayerSlot(flipped: false, interactive: true).view }
     func keepPlayer() {}
     func load() {}
     public func fetch() {}
@@ -322,8 +322,8 @@ public class MGalleryItem {
         load()
     }
 
-    final func orientedPreview(_ image: LoomPixelImage?, orientation: GalleryTurn?, size: NSSize?, preserveNilOrientation: Bool) -> GPreviewValue {
-        guard let image else { return .image(nil, preserveNilOrientation ? orientation : nil) }
+    final func orientedPreview(_ transform: (TransformImageArguments) -> LoomPixelImage?, rendering renderSize: NSSize, orientation: GalleryTurn?, size: NSSize?, preserveNilOrientation: Bool) -> GPreviewValue {
+        guard let image = transform(TransformImageArguments(corners: LoomImageOptions(), imageSize: renderSize, boundingSize: renderSize)) else { return .image(nil, preserveNilOrientation ? orientation : nil) }
         let turned = orientation.flatMap { LoomImageTransform.undoOrientation(rawValue: $0.rawValue, of: image) } ?? image
         return .image(LoomImage(turned, size: size ?? turned.size), orientation)
     }

@@ -4,7 +4,6 @@ import InputDataUI
 import FeatureNavigation
 import LoomApp
 import LoomTelegram
-import LoomUI
 import RangeSet
 import SwiftSignalKit
 import TelegramCore
@@ -55,7 +54,7 @@ final class GalleryVideoPlayback {
     private var lastControlsPanelRect: (rect: NSRect, viewport: NSSize)?
     private let adReport = MetaDisposable()
 
-    weak var loomView: LoomView?
+    weak var screen: LoomScreenController?
     weak var mediaPlayer: (any UniversalVideoContentView)?
     var interactions: SVideoInteractions?
     var windowProvider: (() -> PlatformWindow?)?
@@ -75,9 +74,9 @@ final class GalleryVideoPlayback {
 
     deinit { adReport.dispose() }
 
-    func attach(_ view: LoomView?) {
-        loomView = view
-        view?.handle("playbackChanged", [.record(snapshot)])
+    func attach(_ screen: LoomScreenController) {
+        self.screen = screen
+        screen.handle("playbackChanged", [.record(snapshot)])
     }
 
     func perform(_ value: Value) {
@@ -131,7 +130,7 @@ final class GalleryVideoPlayback {
             closeGalleryViewer(false)
             LoomScreens.open("settings.transcription", context: context, presentation: .push, navigation: context.bindings.rootNavigation())
         case "menu":
-            guard args.count == 2, let view = loomView, let anchor = view.popoverAnchor(id: args[1].text, slot: args[1].text),
+            guard args.count == 2, let view = screen?.loomView, let anchor = view.popoverAnchor(id: args[1].text, slot: args[1].text),
                   let event = GalleryMenuPresentation.event(at: anchor) else { return }
             let handler = args[0].text
             let options = handler == "optionsMenu" ? [optionsMenuState()] : []
@@ -169,11 +168,11 @@ final class GalleryVideoPlayback {
                 setAd(message: nil, arguments: nil)
             }
         case "movePipWindow":
-            guard args.count == 2, let x = args[0].asDouble, let y = args[1].asDouble, let view = loomView, let window = view.window else { return }
+            guard args.count == 2, let x = args[0].asDouble, let y = args[1].asDouble, let view = screen?.loomView, let window = view.window else { return }
             let grip = view.convert(CGPoint(x: x, y: y), to: nil), pointer = window.mouseLocationOutsideOfEventStream
             window.setFrameOrigin(window.convertPoint(toScreen: CGPoint(x: pointer.x - grip.x, y: pointer.y - grip.y)))
         case "reportAd":
-            guard let message = adMessage, let id = message.adAttribute?.opaqueId, let view = loomView else { return }
+            guard let message = adMessage, let id = message.adAttribute?.opaqueId, let view = screen?.loomView else { return }
             let arguments = adArguments
             let report = AppActions.perform(.featureReportAd, context, ({ [weak self] in self?.currentWindow() }, id, { arguments?.removeAd(message) })) ?? .complete()
             view.publish("reportingAd", .bool(true))
@@ -185,9 +184,9 @@ final class GalleryVideoPlayback {
     var isPipMode: Bool { snapshot["isPipMode"]?.isTruthy == true }
 
     func insideControls(in container: SVideoView, at point: NSPoint) -> Bool {
-        let controlsHidden = loomView?.value(of: "controlsHidden") != false
+        let controlsHidden = screen?.loomView?.value(of: "controlsHidden") != false
         if isPipMode { return !controlsHidden && NSPointInRect(point, container.bounds) }
-        guard let loomView else { return false }
+        guard let loomView = screen?.loomView else { return false }
         let local = loomView.convert(point, from: container)
         for id in ["undoVideoCaptions", "adCard"] {
             if let element = loomView.element(id: id), loomView.rect(of: element).contains(local) { return true }
@@ -225,7 +224,7 @@ final class GalleryVideoPlayback {
             && status.baseRate == previous?.baseRate && status.volume == previous?.volume && status.duration == previous?.duration
             && status.timestamp >= (previous?.timestamp ?? 0) && status.timestamp < status.duration
             && status.generationTimestamp > 0 && (previous?.generationTimestamp ?? 0) > 0
-        if wasContinuing, continuing, loomView?.runtime.value(of: "controlsHidden") == true, loomView?.runtime.value(of: "seekTarget") == .null {
+        if wasContinuing, continuing, screen?.loomView?.runtime.value(of: "controlsHidden") == true, screen?.loomView?.runtime.value(of: "seekTarget") == .null {
             deferredTime = true
             return
         }
@@ -234,7 +233,7 @@ final class GalleryVideoPlayback {
 
     private func show(_ status: MediaPlayerStatus) {
         deferredTime = false
-        _ = loomView?.handle("playerSample", [PlayerSample(status).loomValue, .record(optionsPatch())])
+        _ = screen?.handle("playerSample", [PlayerSample(status).loomValue, .record(optionsPatch())])
     }
 
     func setBufferingStatus(_ bufferingStatus: (RangeSet<Int64>, Int64)?) {
@@ -266,7 +265,7 @@ final class GalleryVideoPlayback {
         adMessage = message
         adArguments = arguments
         guard let message else {
-            _ = loomView?.handle("adChanged", [.null])
+            _ = screen?.handle("adChanged", [.null])
             return
         }
         if let author = message.author {
@@ -274,7 +273,7 @@ final class GalleryVideoPlayback {
         }
         let ad = message.adAttribute
         set(["isPremium": .bool(context.isPremium), "premiumIsBlocked": .bool(context.premiumIsBlocked)])
-        _ = loomView?.handle("adChanged", [.record([
+        _ = screen?.handle("adChanged", [.record([
             "id": ad.map { .string($0.opaqueId.base64EncodedString()) } ?? .null,
             "authorId": message.author.map { .int(Int($0.id.toInt64())) } ?? .null,
             "title": message.author.map { .string($0.displayTitle) } ?? .null,
@@ -287,8 +286,8 @@ final class GalleryVideoPlayback {
     }
 
     func send(_ event: String, _ argument: Value = .null) {
-        _ = loomView?.handle(event, [argument])
-        if deferredTime, let currentStatus, loomView?.runtime.value(of: "controlsHidden") == false { show(currentStatus) }
+        _ = screen?.handle(event, [argument])
+        if deferredTime, let currentStatus, screen?.loomView?.runtime.value(of: "controlsHidden") == false { show(currentStatus) }
     }
 
     private func optionsPatch() -> [String: Value] {
@@ -366,10 +365,10 @@ final class GalleryVideoPlayback {
         return .record(["rate": .double(DeviceSettings.playingVideoRate), "quality": quality, "captionsOffered": .bool(captionDuration != nil), "captionsEnabled": .bool(captions != nil)])
     }
 
-    private func currentWindow() -> PlatformWindow? { windowProvider?() ?? loomView?.hostWindow }
+    private func currentWindow() -> PlatformWindow? { windowProvider?() ?? screen?.loomView?.hostWindow }
 
     func set(_ values: [String: Value]) {
         snapshot.merge(values) { _, value in value }
-        _ = loomView?.handle("playbackChanged", [.record(values)])
+        _ = screen?.handle("playbackChanged", [.record(values)])
     }
 }

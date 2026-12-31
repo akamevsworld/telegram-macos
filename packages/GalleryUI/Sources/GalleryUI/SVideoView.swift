@@ -94,7 +94,7 @@ public class SVideoView: LoomHostView {
     }
 
     func trackControlsMouse(_ event: PlatformInputEvent) -> Bool {
-        let loomView = videoPlayback?.loomView
+        let loomView = videoPlayback?.screen?.loomView
         switch event.kind {
         case .mouseDown:
             controlsMouseTracking = false
@@ -136,7 +136,7 @@ public class SVideoView: LoomHostView {
                let controller = LoomScreens.make(.bundled(id: "gallery.video", bundle: .module), environment: environment, account: context, images: playback.images) as? LoomScreenController {
                 controller.onPublish = playback.perform
                 controller.loadViewIfNeeded(bounds)
-                playback.attach(controller.loomView)
+                playback.attach(controller)
                 controller.view.frame = bounds
                 addSubview(controller.view)
                 overlayController = controller

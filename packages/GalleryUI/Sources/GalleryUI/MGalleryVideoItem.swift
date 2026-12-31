@@ -1,6 +1,6 @@
 import TelegramCore
 import SwiftSignalKit
-import LoomUI; import PlatformServices; import FoundationUtils
+import PlatformServices; import FoundationUtils; import LoomGeometry
 import Foundation
 import LoomApp
 import TelegramMedia
@@ -34,8 +34,8 @@ class MGalleryVideoItem: MGalleryItem {
             guard let self, orientation != nil || self.playback.isLoaded else { return }
             let view = self.playback.view
             self.applyMediaRotation(orientation, to: view) { turn in
-                view.rotation = GalleryVideoRotation(degrees: turn?.viewRotationDegrees ?? 0) { image in
-                    turn.flatMap { LoomImageTransform.undoOrientation(rawValue: $0.rawValue, of: image) } ?? image
+                view.rotation = GalleryVideoRotation(degrees: turn?.viewRotationDegrees ?? 0) { [weak self] image in
+                    self?.orientedPreview({ _ in image }, rendering: .zero, orientation: turn, size: nil, preserveNilOrientation: true).image?.cgImage ?? image
                 }
             }
         }))
@@ -57,7 +57,7 @@ class MGalleryVideoItem: MGalleryItem {
         [updateMagnifyDisposable, rotateDisposable, dimensionsDisposable].forEach { $0.dispose() }
     }
 
-    override func singleView() -> LoomHost { playback.view }
+    override func singleView() -> PlatformHost { playback.view }
     override var maxMagnify: CGFloat { min(pagerSize.width / sizeValue.width, pagerSize.height / sizeValue.height) }
     override var status: Signal<EngineMediaResourceStatus, NoError> { media.isStreamable ? .single(.Local) : realStatus }
     override var realStatus: Signal<EngineMediaResourceStatus, NoError> { resourceFileStatus(media) }
@@ -131,7 +131,7 @@ class MGalleryVideoItem: MGalleryItem {
                 guard let self, self.hasRequested, let image, let sourceSize else { return }
                 self.examinatedSize = sourceSize
                 self.size.set(.single(self.sizeValue))
-                self.image.set(.single(.image(LoomImage(image, size: self.sizeValue), nil)))
+                self.image.set(.single(self.orientedPreview({ _ in image }, rendering: self.sizeValue, orientation: nil, size: self.sizeValue, preserveNilOrientation: false)))
             }))
     }
 

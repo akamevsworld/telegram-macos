@@ -2,7 +2,7 @@ import Foundation
 import PlatformServices
 import TelegramCore
 import SwiftSignalKit
-import LoomUI; import FoundationUtils
+import FoundationUtils; import LoomGeometry
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -42,8 +42,7 @@ class MGalleryPeerPhotoItem: MGalleryItem {
             return chatGalleryPhoto(account: context.account, imageReference: entry.reference(for: media), toRepresentationSize: NSMakeSize(1280, 1280), peer: entry.peer, scale: System.backingScale, synchronousLoad: true)
                 |> deliverOn(graphicsThreadPool)
                 |> map { [weak self] transform in
-                    let image = transform(TransformImageArguments(corners: LoomImageOptions(), imageSize: newSize, boundingSize: newSize))
-                    return self?.orientedPreview(image, orientation: orientation, size: nil, preserveNilOrientation: false) ?? .image(nil, nil)
+                    self?.orientedPreview(transform, rendering: newSize, orientation: orientation, size: nil, preserveNilOrientation: false) ?? .image(nil, nil)
                 }
         }
 

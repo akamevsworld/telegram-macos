@@ -20,7 +20,7 @@ final class GMagnifyView: HostedPage {
     var contentView: PlatformHost { view.contentView }
     var mouseInContent: Bool { view.mouseInContent }
 
-    static func makeMagnifyView(_ contentView: LoomHost, contentSize: CGSize) -> LoomMagnifyView {
+    static func makeMagnifyView(_ contentView: PlatformHost, contentSize: CGSize) -> LoomMagnifyView {
         let view = LoomMagnifyView(contentView as? LoomPlatformView ?? LoomHostView(frame: .zero), contentSize: contentSize)
         view.autoresizesSubviews = false
         return view
@@ -98,7 +98,7 @@ final class GMagnifyView: HostedPage {
     fileprivate weak var pager: GalleryPageController?
     private let navigation: LoomScreenController?
 
-    init(_ contentView: LoomHost, contentSize: CGSize, progressContext: LoomUIContextProviding?, navigation: LoomScreenController?, fillFrame: @escaping (GMagnifyView) -> CGRect) {
+    init(_ contentView: PlatformHost, contentSize: CGSize, progressContext: LoomUIContextProviding?, navigation: LoomScreenController?, fillFrame: @escaping (GMagnifyView) -> CGRect) {
         self.view = GMagnifyView.makeMagnifyView(contentView, contentSize: contentSize)
         self.progressContext = progressContext
         self.fillFrame = fillFrame
@@ -790,7 +790,7 @@ public final class GalleryPageController: PageStripSource {
 }
 
 extension MGalleryItem {
-    func applyMediaRotation(_ orientation: GalleryTurn?, to host: LoomHost, setRotation: (GalleryTurn?) -> Void) {
+    func applyMediaRotation(_ orientation: GalleryTurn?, to host: PlatformHost, setRotation: (GalleryTurn?) -> Void) {
         let container = host as? LoomPlatformView
         if orientation != nil { container?.layer?.contents = nil }
         setRotation(orientation)
