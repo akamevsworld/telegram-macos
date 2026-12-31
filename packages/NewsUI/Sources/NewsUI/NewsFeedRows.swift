@@ -100,7 +100,9 @@ final class NewsFeedRows {
     private var published: [Value] = []
     private var publishedIndex: [Int: Int] = [:]
     private var heightChanged = false
+    private var drawnRows = Set<Int>()
     private var listedRows = Set<Int>()
+    private var absentRows = Set<Int>()
     private var menuShown = false
     private var menuClosedAt: CFTimeInterval = 0
     private var revisions = 0
@@ -187,15 +189,18 @@ final class NewsFeedRows {
     }
 
     func releaseRows() {
-        guard let view, let scroll = view.scrollElement(id: scrollId), let list = newsLazyList(in: view, scroll: scroll) else { return }
+        guard let view, let scroll = view.scrollElement(id: scrollId), let list = newsLazyList(in: view, scroll: scroll), drawnRows.count > list.children.count else { return }
         let listed = Set(list.children.compactMap { view.rowKey(of: $0)?.asInt })
         lock.lock()
         defer { lock.unlock() }
-        for key in listedRows.subtracting(listed) {
+        guard listed != listedRows else { return }
+        let absent = drawnRows.subtracting(listed)
+        for key in absent.intersection(absentRows) {
             rowState[key]?.drawn = nil
             if rowState[key]?.restored == nil { images.replace(row: key, specs: [:]) }
         }
-        listedRows = listed
+        drawnRows.subtract(absentRows.subtracting(listed))
+        (listedRows, absentRows) = (listed, absent)
     }
 
     func rowData(key: Int, revision: Int) -> Value {
@@ -204,7 +209,7 @@ final class NewsFeedRows {
             lock.unlock()
             return .null
         }
-        listedRows.remove(key)
+        absentRows.remove(key)
         let state = rowState[key] ?? RowEphemeral(revision: revision)
         if let drawn = state.drawn, drawn.revision == revision || state.revision != revision {
             lock.unlock()
@@ -215,6 +220,7 @@ final class NewsFeedRows {
         let drawn = draw(key: key, look: look, revision: revision, previous: state.drawn)
         rowState[key, default: state].look = look
         rowState[key]?.drawn = drawn
+        drawnRows.insert(key)
         let moved = heightChanged
         lock.unlock()
         if let nextRelease { scheduleRelease(at: nextRelease) }
@@ -786,7 +792,7 @@ final class NewsFeedRows {
         lock.lock()
         items = retained
         revisions += 1
-        listedRows = []
+        (drawnRows, listedRows, absentRows) = ([], [], [])
         rowState = rowState.compactMapValues { entry in
             entry.fileProgress == nil && entry.restored == nil ? nil : RowEphemeral(fileProgress: entry.fileProgress, revision: revisions, restored: entry.restored)
         }
