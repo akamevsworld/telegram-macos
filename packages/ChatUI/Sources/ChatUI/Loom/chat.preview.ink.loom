@@ -14,6 +14,7 @@ state stamp = nil
 state inkBounds = [-2, -3, 4, 6]
 state inkCanvas = [-2, -3, 4, 6]
 state inkStampFrame = nil
+state previewInkShell = false
 state shellPointerArmed = false
 state shellReleaseTarget = nil
 state shellLinkOrder = []

@@ -796,12 +796,6 @@ private final class ChatPreviewInk {
     private static let document = (try? LoomScreenSource.bundled(id: "chat.preview.ink", bundle: .module).bundledDocument())
         ?? Document()
 
-    private static let shellDocument: Document = {
-        var document = ChatPreviewInk.document
-        document.meta["previewInkShell"] = .bool(true)
-        return document
-    }()
-
     let view: LoomView
     private let registry = LoomHostText(limit: 2, keepsTextForRegistration: true)
     private var stamp: ChatPreviewStamp?
@@ -814,7 +808,7 @@ private final class ChatPreviewInk {
 
     init(shell: Bool = false) {
         if shell { ChatPreviewShellPointer.install() }
-        view = LoomView(document: shell ? Self.shellDocument : Self.document, frame: .zero, trust: .app, rendersInitially: false, hostTextRegistry: registry)
+        view = LoomView(document: Self.document, initialState: ["previewInkShell": .bool(shell)], frame: .zero, trust: .app, rendersInitially: false, hostTextRegistry: registry)
         view.acceptsFocus = false
         view.backgroundToken = "clear"
         view.theme.images = { [weak self] name in
@@ -1341,8 +1335,8 @@ final class ChatPreviewParagraph {
 
 private final class ChatPreviewShellPointer: PointerHandler {
     private static let registration: Void = {
-        LoomPlugins.register { _, document in
-            document.meta["previewInkShell"]?.isTruthy == true ? Hosts.current.pointerPlugin(ChatPreviewShellPointer()) : nil
+        LoomPlugins.register { view, _ in
+            view.value(of: "previewInkShell")?.isTruthy == true ? Hosts.current.pointerPlugin(ChatPreviewShellPointer()) : nil
         }
     }()
 
