@@ -243,7 +243,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
 
     func testPlainGrowingEditsAnimateTheEditorIntoItsSurfaceSlot() throws {
         let document = try LoomCompiler.compile("state text = \"\"\nTextField(text: $text).id(\"growing-input\").rich([\"plainGrowing\": true])")
-        let element = LoomRustSession(document: document).root
+        let element = try XCTUnwrap(LoomRustSession(document: document).root)
         let (control, window, editor) = try mount(element)
         let surface = try XCTUnwrap(control.view as? LoomView)
         let scroll = try XCTUnwrap(ChatInputTextView.owner(of: editor)).scrollView
