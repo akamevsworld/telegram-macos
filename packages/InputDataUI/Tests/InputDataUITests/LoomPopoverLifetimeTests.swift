@@ -13,7 +13,7 @@ final class LoomPopoverLifetimeTests: XCTestCase {
         windows = [0, 500].map {
             UITestBootstrap.window(400, 300, x: $0, titled: true)
         }
-        anchor = LoomView(document: Document(nodes: [Node(kind: .spacer)]), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:],
+        anchor = LoomView(document: Document(), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:],
                           frame: NSRect(x: 100, y: 140, width: 40, height: 20), trust: .app)
         windows[0].contentView?.addSubview(anchor)
     }

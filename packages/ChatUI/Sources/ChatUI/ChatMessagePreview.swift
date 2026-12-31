@@ -794,7 +794,7 @@ final class ChatPreviewStamp {
 
 private final class ChatPreviewInk {
     private static let document = (try? LoomScreenSource.bundled(id: "chat.preview.ink", bundle: .module).bundledDocument())
-        ?? Document(nodes: [Node(kind: .spacer)])
+        ?? Document()
 
     private static let shellDocument: Document = {
         var document = ChatPreviewInk.document

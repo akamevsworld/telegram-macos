@@ -22,7 +22,7 @@ final class ChatSearchView {
     private var emojiTag: EmojiTag?
 
     init(frame: CGRect) {
-        let document = (try? LoomScreenSource.bundled(id: "chat.header.search-field", bundle: ChatCoreBundle.bundle).bundledDocument()) ?? Document(nodes: [Node(kind: .spacer)])
+        let document = (try? LoomScreenSource.bundled(id: "chat.header.search-field", bundle: ChatCoreBundle.bundle).bundledDocument()) ?? Document()
         presentationView = LoomView(document: document, context: InputDataUIHooks.loomEnvironment(theme)?.context ?? LoomUIContext(theme: .light, localize: localizedString),
                                     initialState: ["width": .double(frame.width), "height": .double(frame.height), "scale": .double(System.backingScale)],
                                     frame: frame, trust: .app, rendersInitially: false)
